@@ -144,10 +144,8 @@ void Renderer::render(const Scene& scene, const Camera& camera) {
     m_pathTracerShader->setInt("u_maxBounces", m_maxBounces);
     m_pathTracerShader->setInt("u_samplesPerPixel", m_samplesPerPixel);
     
-    // New approach: pass the objects as arrays of serialized data
     updateSceneDataForShader(scene);
     
-    // Draw the fullscreen quad
     glBindVertexArray(m_quadVAO);
     glDrawArrays(GL_TRIANGLES, 0, 6);
     glBindVertexArray(0);
@@ -159,17 +157,14 @@ void Renderer::render(const Scene& scene, const Camera& camera) {
 }
 
 void Renderer::updateSceneDataForShader(const Scene& scene) {
-    // Clear previous data
     m_sphereData.clear();
     m_planeData.clear();
     m_cubeData.clear();
     
-    // Count objects by type
     size_t sphereCount = 0;
     size_t planeCount = 0;
     size_t cubeCount = 0;
     
-    // First pass: count objects by type
     const auto& objects = scene.getObjects();
     for (const auto& obj : objects) {
         if (!obj->isVisible()) continue;
@@ -182,12 +177,10 @@ void Renderer::updateSceneDataForShader(const Scene& scene) {
         }
     }
     
-    // Resize buffers
     m_sphereData.resize(sphereCount);
     m_planeData.resize(planeCount);
     m_cubeData.resize(cubeCount);
     
-    // Second pass: populate data
     size_t sphereIdx = 0;
     size_t planeIdx = 0;
     size_t cubeIdx = 0;
@@ -195,7 +188,6 @@ void Renderer::updateSceneDataForShader(const Scene& scene) {
     for (const auto& obj : objects) {
         if (!obj->isVisible()) continue;
         
-        // Get common data
         IntersectionData data;
         obj->getIntersectionData(data);
         
@@ -220,7 +212,6 @@ void Renderer::updateSceneDataForShader(const Scene& scene) {
         }
     }
     
-    // Upload sphere data
     for (size_t i = 0; i < m_sphereData.size(); i++) {
         const auto& sphere = m_sphereData[i];
         std::string base = "u_spheres[" + std::to_string(i) + "]";
@@ -235,7 +226,6 @@ void Renderer::updateSceneDataForShader(const Scene& scene) {
         m_pathTracerShader->setVec3(base + ".emission", sphere.emission);
     }
     
-    // Upload plane data
     for (size_t i = 0; i < m_planeData.size(); i++) {
         const auto& plane = m_planeData[i];
         std::string base = "u_planes[" + std::to_string(i) + "]";
@@ -249,7 +239,6 @@ void Renderer::updateSceneDataForShader(const Scene& scene) {
         m_pathTracerShader->setVec3(base + ".emission", plane.emission);
     }
     
-    // Upload cube data (for intersection in the shader)
     for (size_t i = 0; i < m_cubeData.size(); i++) {
         const auto& cube = m_cubeData[i];
         std::string base = "u_cubes[" + std::to_string(i) + "]";
@@ -264,7 +253,6 @@ void Renderer::updateSceneDataForShader(const Scene& scene) {
         m_pathTracerShader->setVec3(base + ".emission", cube.emission);
     }
     
-    // Set counts
     m_pathTracerShader->setInt("u_numSpheres", static_cast<int>(m_sphereData.size()));
     m_pathTracerShader->setInt("u_numPlanes", static_cast<int>(m_planeData.size()));
     m_pathTracerShader->setInt("u_numCubes", static_cast<int>(m_cubeData.size()));
@@ -313,7 +301,7 @@ void Renderer::renderSelectionOutline(const Object& object, const Camera& camera
     Mat4 mvp = proj * view * model;
     
     m_wireframeShader->setMat4("u_mvp", mvp);
-    m_wireframeShader->setVec3("u_color", Vec3{1.0f, 0.5f, 0.0f}); // Orange selection
+    m_wireframeShader->setVec3("u_color", Vec3{1.0f, 0.5f, 0.0f});
     
     renderObjectWireframe(object);
     
@@ -337,7 +325,7 @@ void Renderer::renderHoverOutline(const Object& object, const Camera& camera) {
     Mat4 mvp = proj * view * model;
     
     m_wireframeShader->setMat4("u_mvp", mvp);
-    m_wireframeShader->setVec3("u_color", Vec3{0.8f, 0.8f, 0.8f}); // Gray hover
+    m_wireframeShader->setVec3("u_color", Vec3{0.8f, 0.8f, 0.8f});
     
     renderObjectWireframe(object);
     
@@ -370,7 +358,6 @@ void Renderer::renderSphereWireframe() {
     std::vector<Vec3> vertices;
     std::vector<unsigned int> indices;
     
-    // Generate sphere vertices
     for (int i = 0; i <= rings; ++i) {
         float phi = M_PI * float(i) / float(rings);
         for (int j = 0; j <= segments; ++j) {
@@ -384,7 +371,6 @@ void Renderer::renderSphereWireframe() {
         }
     }
     
-    // Generate indices for wireframe
     for (int i = 0; i < rings; ++i) {
         for (int j = 0; j < segments; ++j) {
             int curr = i * (segments + 1) + j;
@@ -398,7 +384,6 @@ void Renderer::renderSphereWireframe() {
         }
     }
     
-    // Render wireframe
     unsigned int vao, vbo, ibo;
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
@@ -423,7 +408,6 @@ void Renderer::renderSphereWireframe() {
 }
 
 void Renderer::renderCubeWireframe() {
-    // Cube wireframe vertices
     Vec3 vertices[] = {
         {-0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, -0.5f},
         {0.5f,  0.5f, -0.5f}, {-0.5f,  0.5f, -0.5f},
@@ -432,12 +416,11 @@ void Renderer::renderCubeWireframe() {
     };
     
     unsigned int indices[] = {
-        0,1, 1,2, 2,3, 3,0,  // Front face
-        4,5, 5,6, 6,7, 7,4,  // Back face
-        0,4, 1,5, 2,6, 3,7   // Connecting edges
+        0,1, 1,2, 2,3, 3,0,
+        4,5, 5,6, 6,7, 7,4,
+        0,4, 1,5, 2,6, 3,7
     };
     
-    // Render cube wireframe
     unsigned int vao, vbo, ibo;
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
@@ -462,7 +445,6 @@ void Renderer::renderCubeWireframe() {
 }
 
 void Renderer::renderPlaneWireframe() {
-    // Plane wireframe (grid pattern)
     const int gridSize = 5;
     std::vector<Vec3> vertices;
     
@@ -474,7 +456,6 @@ void Renderer::renderPlaneWireframe() {
         vertices.push_back(Vec3{t * 0.5f, 0, 0.5f});
     }
     
-    // Render plane wireframe
     unsigned int vao, vbo;
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
@@ -500,7 +481,6 @@ void Renderer::updateStats() {
 void Renderer::reloadShaders() {
     LOG_INFO("Reloading shaders...");
     
-    // Reload via resource manager
     auto& rm = ResourceManager::instance();
     rm.clearShaders();
     

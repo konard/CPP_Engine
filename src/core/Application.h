@@ -1,12 +1,12 @@
 #pragma once
 
-#include <memory>
+namespace MiniGPU {
+    class CoreModule;
+    class RenderingModule;
+    class SceneModule;
+    class EditorModule;
+}
 
-class Window;
-class Renderer;
-class Scene;
-class Editor;
-class Camera;
 class FileWatcher;
 
 class Application {
@@ -19,21 +19,19 @@ public:
     static Application* getInstance() { return s_instance; }
 
 private:
-    void init();
-    void update(float dt);
-    void render();
-    void cleanup();
-    void handleEvents();
+    void init_modules();
+    void main_loop();
+    void shutdown();
     
-    std::unique_ptr<Window> m_window;
-    std::unique_ptr<Renderer> m_renderer;
-    std::unique_ptr<Scene> m_scene;
-    std::unique_ptr<Editor> m_editor;
-    std::unique_ptr<Camera> m_camera;
-    std::unique_ptr<FileWatcher> m_fileWatcher;
+    MiniGPU::CoreModule* m_core = nullptr;
+    MiniGPU::RenderingModule* m_rendering = nullptr;
+    MiniGPU::SceneModule* m_scene_module = nullptr;
+    MiniGPU::EditorModule* m_editor = nullptr;
+    
+    FileWatcher* m_file_watcher = nullptr;
     
     bool m_running = true;
-    float m_lastFrameTime = 0.0f;
+    float m_last_frame_time = 0.0f;
     
     static Application* s_instance;
 };

@@ -1,0 +1,59 @@
+#include "RenderingModule.h"
+#include "renderer/Renderer.h"
+#include "scene/Scene.h"
+#include "scene/Camera.h"
+#include "core/Logger.h"
+
+namespace MiniGPU {
+
+RenderingModule::RenderingModule()
+    : Module("Rendering", Priority::High) {}
+
+RenderingModule::~RenderingModule() = default;
+
+bool RenderingModule::initialize() {
+    LOG_INFO("Initializing Rendering Module");
+    
+    try {
+        m_renderer = std::make_unique<Renderer>();
+        m_initialized = true;
+        LOG_INFO("Rendering Module initialized");
+        return true;
+    } catch (const std::exception& e) {
+        LOG_ERROR("Rendering Module init failed: {}", e.what());
+        return false;
+    }
+}
+
+void RenderingModule::shutdown() {
+    LOG_INFO("Shutting down Rendering Module");
+    m_renderer.reset();
+    m_initialized = false;
+}
+
+void RenderingModule::render(const Scene& scene, const Camera& camera) {
+    if (m_renderer) {
+        m_renderer->render(scene, camera);
+    }
+}
+
+void RenderingModule::clear() {
+    if (m_renderer) {
+        m_renderer->clear();
+    }
+}
+
+void RenderingModule::set_viewport_size(int width, int height) {
+    if (m_renderer) {
+        m_renderer->setViewportSize(width, height);
+    }
+}
+
+void RenderingModule::reload_shaders() {
+    if (m_renderer) {
+        m_renderer->reloadShaders();
+        LOG_INFO("Shaders reloaded");
+    }
+}
+
+} // namespace MiniGPU

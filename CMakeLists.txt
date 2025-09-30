@@ -33,6 +33,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/stb")
     include_directories(third_party/stb)
 endif()
 
+# GLAD
 set(GLAD_SOURCES "")
 if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/glad/src/glad.c")
     set(GLAD_SOURCES third_party/glad/src/glad.c)
@@ -40,6 +41,7 @@ elseif(EXISTS "${CMAKE_SOURCE_DIR}/third_party/glad/glad.c")
     set(GLAD_SOURCES third_party/glad/glad.c)
 endif()
 
+# ImGui
 set(IMGUI_SOURCES "")
 if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/imgui/imgui.cpp")
     set(IMGUI_SOURCES
@@ -59,36 +61,66 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/imgui/imgui.cpp")
     endif()
 endif()
 
+# ImGuizmo
 set(IMGUIZMO_SOURCES "")
 if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/ImGuizmo/ImGuizmo.cpp")
     set(IMGUIZMO_SOURCES third_party/ImGuizmo/ImGuizmo.cpp)
 endif()
 
-set(ENGINE_SOURCES src/main.cpp)
+# Core
+set(CORE_SOURCES
+    src/core/Application.cpp
+    src/core/Window.cpp
+    src/core/Logger.cpp
+    src/core/Time.cpp
+    src/core/Input.cpp
+)
 
-file(GLOB CORE_SOURCES "src/core/*.cpp")
-list(APPEND ENGINE_SOURCES ${CORE_SOURCES})
+# Module system
+set(MODULE_SYSTEM_SOURCES
+    src/core/modules/Module.cpp
+    src/core/modules/ModuleManager.cpp
+)
 
+# Modules
+set(MODULE_SOURCES
+    src/modules/CoreModule.cpp
+    src/modules/RenderingModule.cpp
+    src/modules/SceneModule.cpp
+    src/modules/EditorModule.cpp
+)
+
+# Math
 file(GLOB MATH_SOURCES "src/math/*.cpp")
-list(APPEND ENGINE_SOURCES ${MATH_SOURCES})
 
+# Renderer (keep existing renderer files, exclude new ones)
 file(GLOB RENDERER_SOURCES "src/renderer/*.cpp")
-list(APPEND ENGINE_SOURCES ${RENDERER_SOURCES})
+list(FILTER RENDERER_SOURCES EXCLUDE REGEX ".*PathTracer.*")
+list(FILTER RENDERER_SOURCES EXCLUDE REGEX ".*RenderPipeline.*")
+list(FILTER RENDERER_SOURCES EXCLUDE REGEX ".*GridPass.*")
+list(FILTER RENDERER_SOURCES EXCLUDE REGEX ".*_Refactored.*")
 
+# Scene
 file(GLOB SCENE_SOURCES "src/scene/*.cpp")
-list(APPEND ENGINE_SOURCES ${SCENE_SOURCES})
 
+# Editor
 file(GLOB EDITOR_SOURCES "src/editor/*.cpp")
-list(APPEND ENGINE_SOURCES ${EDITOR_SOURCES})
-
 file(GLOB GUI_SOURCES "src/gui/*.cpp")
-list(APPEND ENGINE_SOURCES ${GUI_SOURCES})
 
+# Utils
 file(GLOB UTILS_SOURCES "src/utils/*.cpp")
-list(APPEND ENGINE_SOURCES ${UTILS_SOURCES})
 
 add_executable(${PROJECT_NAME}
-    ${ENGINE_SOURCES}
+    src/main.cpp
+    ${CORE_SOURCES}
+    ${MODULE_SYSTEM_SOURCES}
+    ${MODULE_SOURCES}
+    ${MATH_SOURCES}
+    ${RENDERER_SOURCES}
+    ${SCENE_SOURCES}
+    ${EDITOR_SOURCES}
+    ${GUI_SOURCES}
+    ${UTILS_SOURCES}
     ${IMGUI_SOURCES}
     ${IMGUIZMO_SOURCES}
     ${GLAD_SOURCES}
@@ -101,28 +133,17 @@ if(glfw3_FOUND)
 elseif(GLFW3_FOUND)
     target_link_libraries(${PROJECT_NAME} ${GLFW3_LIBRARIES})
     target_include_directories(${PROJECT_NAME} PRIVATE ${GLFW3_INCLUDE_DIRS})
-else()
-    message(WARNING "GLFW not found! You may need to install it or specify the path manually.")
 endif()
 
 if(WIN32)
     target_link_libraries(${PROJECT_NAME} 
-        opengl32
-        gdi32
-        user32
-        kernel32
-        shell32
+        opengl32 gdi32 user32 kernel32 shell32
     )
 endif()
 
 if(UNIX AND NOT APPLE)
     target_link_libraries(${PROJECT_NAME}
-        GL
-        X11
-        pthread
-        Xrandr
-        Xi
-        dl
+        GL X11 pthread Xrandr Xi dl
     )
 endif()
 
@@ -130,21 +151,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/shaders")
     file(COPY ${CMAKE_SOURCE_DIR}/shaders DESTINATION ${CMAKE_BINARY_DIR})
 endif()
 
-message(STATUS "Engine sources: ${ENGINE_SOURCES}")
-if(IMGUI_SOURCES)
-    message(STATUS "ImGui found and will be compiled")
-else()
-    message(STATUS "ImGui not found in third_party/imgui")
-endif()
-
-if(GLAD_SOURCES)
-    message(STATUS "GLAD found: ${GLAD_SOURCES}")
-else()
-    message(STATUS "GLAD not found in third_party/glad")
-endif()
-
-if(glfw3_FOUND OR GLFW3_FOUND)
-    message(STATUS "GLFW found and linked")
-else()
-    message(STATUS "GLFW not found - you may need to install it")
-endif()
+message(STATUS "=== MiniGPU Modular Build ===")
+message(STATUS "Module system: ENABLED")
+message(STATUS "Modules: ${MODULE_SOURCES}")

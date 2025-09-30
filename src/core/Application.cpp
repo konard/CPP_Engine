@@ -1,114 +1,127 @@
 #include "Application.h"
-#include "Window.h"
-#include "Input.h"
-#include "Logger.h"
-#include "Time.h"
-#include "renderer/Renderer.h"
-#include "scene/Scene.h"
-#include "scene/Camera.h"
-#include "editor/Editor.h"
+#include "core/modules/ModuleManager.h"
+#include "modules/CoreModule.h"
+#include "modules/RenderingModule.h"
+#include "modules/SceneModule.h"
+#include "modules/EditorModule.h"
+#include "core/Logger.h"
+#include "core/Time.h"
+#include "core/Window.h"       
+#include "renderer/Renderer.h" 
+#include "scene/Scene.h"        
+#include "scene/Camera.h"       
 #include "utils/FileWatcher.h"
-
 #include <GLFW/glfw3.h>
-#include <stdexcept>
+#include <memory>
 
 Application* Application::s_instance = nullptr;
 
 Application::Application() {
     s_instance = this;
-    init();
+    init_modules();
 }
 
 Application::~Application() {
-    cleanup();
+    shutdown();
     s_instance = nullptr;
 }
 
-void Application::init() {
-    LOG_INFO("Initializing MiniGPU Engine...");
+void Application::init_modules() {
+    LOG_INFO("Initializing MiniGPU Engine (Modular Architecture)");
     
-    m_window = std::make_unique<Window>(1920, 1080, "MiniGPU Engine - Unreal Style Editor");
-
-    Input::init(m_window->handle());
-
-
-    m_renderer = std::make_unique<Renderer>();
-    m_scene = std::make_unique<Scene>();
-    m_camera = std::make_unique<Camera>();
+    auto& mgr = MiniGPU::ModuleManager::instance();
     
-    m_editor = std::make_unique<Editor>(*m_window, *m_renderer, *m_scene, *m_camera);
+    // Register core modules
+    m_core = mgr.register_module<MiniGPU::CoreModule>();
+    m_rendering = mgr.register_module<MiniGPU::RenderingModule>();
+    m_scene_module = mgr.register_module<MiniGPU::SceneModule>();
     
-    m_fileWatcher = std::make_unique<FileWatcher>("shaders");
-    m_fileWatcher->setCallback([this](const std::string& path) {
+    // Initialize modules
+    if (!mgr.initialize_all()) {
+        throw std::runtime_error("Failed to initialize modules");
+    }
+    
+    // Register editor after other modules are ready
+    m_editor = mgr.register_module<MiniGPU::EditorModule>(
+        *m_core->window(),
+        *m_rendering->renderer(),
+        *m_scene_module->scene(),
+        *m_scene_module->camera()
+    );
+    
+    if (!m_editor->initialize()) {
+        throw std::runtime_error("Failed to initialize editor");
+    }
+    
+    // Setup file watcher
+    m_file_watcher = new FileWatcher("shaders");
+    m_file_watcher->setCallback([this](const std::string& path) {
         LOG_INFO("Shader changed: {}", path);
-        m_renderer->reloadShaders();
+        m_rendering->reload_shaders();
     });
-    m_scene->createDefaultScene();
-    m_camera->setPosition({5, 5, 5});
-    m_camera->lookAt({0, 0, 0});
     
-    // Setup resize callback
-    m_window->setResizeCallback([this](int width, int height) {
-        m_renderer->setViewportSize(width, height);
-        m_editor->onWindowResize(width, height);
+    // Setup window callbacks
+    m_core->window()->setResizeCallback([this](int w, int h) {
+        m_rendering->set_viewport_size(w, h);
+        m_editor->on_window_resize(w, h);
     });
     
     LOG_INFO("Engine initialized successfully");
 }
 
 void Application::run() {
-    LOG_INFO("Starting main loop...");
+    LOG_INFO("Starting main loop");
     
-    Time::init();
-    
-    while (!m_window->shouldClose() && m_running) {
-        float currentTime = static_cast<float>(glfwGetTime());
-        float deltaTime = currentTime - m_lastFrameTime;
-        m_lastFrameTime = currentTime;
-        
-        Time::update(deltaTime);
-        
-        handleEvents();
-        update(deltaTime);
-        render();
-        
-        m_window->swapBuffers();
+    while (m_running && m_core && !m_core->should_close()) {
+        main_loop();
     }
     
     LOG_INFO("Main loop ended");
 }
 
-void Application::handleEvents() {
-    m_window->pollEvents();
-    Input::update();
-    m_fileWatcher->update();
-}
-
-void Application::update(float dt) {
-
-    m_scene->update(dt);
-    m_editor->update(dt);
+void Application::main_loop() {
+    float current_time = static_cast<float>(glfwGetTime());
+    float delta_time = current_time - m_last_frame_time;
+    m_last_frame_time = current_time;
     
-    // Handle window close request
-    if (Input::isKeyPressed(GLFW_KEY_ESCAPE)) {
-        m_running = false;
+    // Poll events
+    if (m_core) {
+        m_core->poll_events();
+    }
+    
+    // Update file watcher
+    if (m_file_watcher) {
+        m_file_watcher->update();
+    }
+    
+    // Update all modules
+    auto& mgr = MiniGPU::ModuleManager::instance();
+    mgr.update_all(delta_time);
+    
+    // Render
+    if (m_rendering && m_scene_module) {
+        m_rendering->clear();
+        m_rendering->render(*m_scene_module->scene(), *m_scene_module->camera());
+    }
+    
+    if (m_editor) {
+        m_editor->render();
+    }
+    
+    // Swap buffers
+    if (m_core) {
+        m_core->swap_buffers();
     }
 }
 
-void Application::render() {
-    m_renderer->clear();
-    m_editor->render();
-}
-
-void Application::cleanup() {
-    LOG_INFO("Cleaning up application...");
+void Application::shutdown() {
+    LOG_INFO("Shutting down MiniGPU Engine");
     
-    m_fileWatcher.reset();
-    m_editor.reset();
-    m_camera.reset();
-    m_scene.reset();
-    m_renderer.reset();
-    m_window.reset();
+    delete m_file_watcher;
+    m_file_watcher = nullptr;
     
-    LOG_INFO("Application cleanup complete");
+    auto& mgr = MiniGPU::ModuleManager::instance();
+    mgr.shutdown_all();
+    
+    LOG_INFO("Shutdown complete");
 }
