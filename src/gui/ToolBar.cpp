@@ -119,6 +119,16 @@ void ToolBar::showRenderSettings(Renderer& renderer) {
         renderer.setSamplesPerPixel(32);
         renderer.setMaxBounces(12);
     }
+
+    float exposure = renderer.getExposure();
+    if (ImGui::SliderFloat("Exposure", &exposure, 0.1f, 5.0f)) {
+        renderer.setExposure(exposure);
+    }
+    
+    bool useACES = renderer.isACESToneMapEnabled();
+    if (ImGui::Checkbox("ACES Tone Map", &useACES)) {
+        renderer.setACESToneMap(useACES);
+    }
 }
 
 void ToolBar::showCameraControls(Camera& camera) {

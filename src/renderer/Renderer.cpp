@@ -1,4 +1,5 @@
 #include "Renderer.h"
+#include "Accumulator.h"
 #include "scene/Scene.h"
 #include "scene/Camera.h"
 #include "scene/Object.h"
@@ -17,22 +18,34 @@ Renderer::Renderer() {
     
     createQuad();
     createGrid();
-    createAccumulationTextures();
+    
+    // Create accumulator
+    m_accumulator = std::make_unique<Accumulator>();
+    m_accumulator->initialize(
+        static_cast<int>(m_viewportSize.x), 
+        static_cast<int>(m_viewportSize.y)
+    );
+    
+    createPathTracerTarget();
+    
     createDisplayTexture();
     
-    m_pathTracerShader = ResourceManager::instance().loadShader(
+    // Load shaders
+    auto& rm = ResourceManager::instance();
+    
+    m_pathTracerShader = rm.loadShader(
         "pathtracer", "shaders/pathtracer.vert", "shaders/pathtracer.frag");
     
-    m_accumulationShader = ResourceManager::instance().loadShader(
-        "accumulation", "shaders/accumulation.vert", "shaders/accumulation.frag");
+    m_displayShader = rm.loadShader(
+        "display", "shaders/display.vert", "shaders/display.frag");
     
-    m_wireframeShader = ResourceManager::instance().loadShader(
+    m_wireframeShader = rm.loadShader(
         "wireframe", "shaders/wireframe.vert", "shaders/wireframe.frag");
     
-    m_gridShader = ResourceManager::instance().loadShader(
+    m_gridShader = rm.loadShader(
         "grid", "shaders/grid.vert", "shaders/grid.frag");
     
-    LOG_INFO("Renderer initialized (Progressive Path Tracing)");
+    LOG_INFO("Renderer initialized (Progressive PT with proper accumulation)");
 }
 
 Renderer::~Renderer() {
@@ -45,11 +58,11 @@ Renderer::~Renderer() {
         glDeleteBuffers(1, &m_gridVBO);
         glDeleteBuffers(1, &m_gridIBO);
     }
-    if (m_accumTexture) {
-        glDeleteTextures(1, &m_accumTexture);
+    if (m_pathTracerTexture) {
+        glDeleteTextures(1, &m_pathTracerTexture);
     }
-    if (m_accumFramebuffer) {
-        glDeleteFramebuffers(1, &m_accumFramebuffer);
+    if (m_pathTracerFBO) {
+        glDeleteFramebuffers(1, &m_pathTracerFBO);
     }
     if (m_displayTexture) {
         glDeleteTextures(1, &m_displayTexture);
@@ -59,13 +72,13 @@ Renderer::~Renderer() {
     }
 }
 
-void Renderer::createAccumulationTextures() {
+void Renderer::createPathTracerTarget() {
     int w = static_cast<int>(m_viewportSize.x);
     int h = static_cast<int>(m_viewportSize.y);
     
-    // Accumulation texture (HDR, float)
-    glGenTextures(1, &m_accumTexture);
-    glBindTexture(GL_TEXTURE_2D, m_accumTexture);
+    // Create HDR texture for path tracer output
+    glGenTextures(1, &m_pathTracerTexture);
+    glBindTexture(GL_TEXTURE_2D, m_pathTracerTexture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, w, h, 0, GL_RGBA, GL_FLOAT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -73,12 +86,12 @@ void Renderer::createAccumulationTextures() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindTexture(GL_TEXTURE_2D, 0);
     
-    glGenFramebuffers(1, &m_accumFramebuffer);
-    glBindFramebuffer(GL_FRAMEBUFFER, m_accumFramebuffer);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_accumTexture, 0);
+    glGenFramebuffers(1, &m_pathTracerFBO);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_pathTracerFBO);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_pathTracerTexture, 0);
     
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        LOG_ERROR("Accumulation framebuffer not complete!");
+        LOG_ERROR("PathTracer framebuffer not complete!");
     }
     
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -109,19 +122,18 @@ void Renderer::createDisplayTexture() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-
 void Renderer::setViewportSize(int width, int height) {
     if (width == static_cast<int>(m_viewportSize.x) && 
         height == static_cast<int>(m_viewportSize.y)) return;
     
     m_viewportSize = Vec2{static_cast<float>(width), static_cast<float>(height)};
     
-    // Recreate textures
-    if (m_accumTexture) {
-        glDeleteTextures(1, &m_accumTexture);
+    // Recreate all render targets
+    if (m_pathTracerTexture) {
+        glDeleteTextures(1, &m_pathTracerTexture);
     }
-    if (m_accumFramebuffer) {
-        glDeleteFramebuffers(1, &m_accumFramebuffer);
+    if (m_pathTracerFBO) {
+        glDeleteFramebuffers(1, &m_pathTracerFBO);
     }
     if (m_displayTexture) {
         glDeleteTextures(1, &m_displayTexture);
@@ -130,14 +142,21 @@ void Renderer::setViewportSize(int width, int height) {
         glDeleteFramebuffers(1, &m_displayFramebuffer);
     }
     
-    createAccumulationTextures();
+    createPathTracerTarget();
     createDisplayTexture();
+    
+    // Resize accumulator
+    m_accumulator->resize(width, height);
+    
     resetAccumulation();
+    
+    LOG_INFO("Viewport resized to {}x{}", width, height);
 }
 
+
 void Renderer::resetAccumulation() {
-    m_accumulatedSamples = 0;
-    m_needsReset = true;
+    m_accumulator->reset();
+    LOG_DEBUG("Accumulation reset");
 }
 
 void Renderer::clear() {
@@ -148,75 +167,76 @@ void Renderer::clear() {
 
 void Renderer::render(const Scene& scene, const Camera& camera) {
     if (!m_pathTracerShader || !m_pathTracerShader->isValid()) {
+        LOG_ERROR("PathTracer shader invalid!");
         return;
     }
     
-    // Detect changes
+    // Detect changes → reset accumulation
     if (camera.hasChanged() || scene.hasChanged()) {
         resetAccumulation();
         const_cast<Camera&>(camera).clearChanged();
         const_cast<Scene&>(scene).clearChanged();
     }
     
-    if (m_needsReset) {
-        glBindFramebuffer(GL_FRAMEBUFFER, m_accumFramebuffer);
-        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        m_needsReset = false;
-    }
-    
-    // === STEP 1: Accumulate new samples ===
-    glBindFramebuffer(GL_FRAMEBUFFER, m_accumFramebuffer);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE); // Additive
+    // === STEP 1: Render new path traced frame ===
+    glBindFramebuffer(GL_FRAMEBUFFER, m_pathTracerFBO);
+    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
     
     m_pathTracerShader->use();
     
+    // Camera uniforms
     m_pathTracerShader->setVec3("u_cameraPos", camera.getPosition());
     m_pathTracerShader->setVec3("u_cameraDir", camera.getDirection());
     m_pathTracerShader->setVec3("u_cameraUp", camera.getUp());
     m_pathTracerShader->setVec3("u_cameraRight", camera.getRight());
     m_pathTracerShader->setFloat("u_fov", camera.getFov());
     m_pathTracerShader->setVec2("u_resolution", m_viewportSize);
+    
+    // Rendering uniforms
     m_pathTracerShader->setFloat("u_time", Time::getTime());
     m_pathTracerShader->setInt("u_maxBounces", m_maxBounces);
     m_pathTracerShader->setInt("u_samplesPerPixel", m_samplesPerPixel);
-    m_pathTracerShader->setInt("u_frameIndex", m_accumulatedSamples);
+    m_pathTracerShader->setInt("u_frameIndex", m_accumulator->get_sample_count());
     
+    // Scene data
     updateSceneDataForShader(scene);
     
+    // Render fullscreen quad
     glBindVertexArray(m_quadVAO);
     glDrawArrays(GL_TRIANGLES, 0, 6);
     glBindVertexArray(0);
     
     m_pathTracerShader->unuse();
-    glDisable(GL_BLEND);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     
-    m_accumulatedSamples += m_samplesPerPixel;
+    // === STEP 2: Accumulate frame ===
+    m_accumulator->accumulate(m_pathTracerTexture);
+    m_accumulator->increment_samples(m_samplesPerPixel);
     
-    // === STEP 2: Tone map to display ===
+    // === STEP 3: Tone map and display ===
     glBindFramebuffer(GL_FRAMEBUFFER, m_displayFramebuffer);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     
-    if (m_accumulationShader && m_accumulationShader->isValid()) {
-        m_accumulationShader->use();
-        m_accumulationShader->setInt("u_accumTexture", 0);
-        m_accumulationShader->setInt("u_sampleCount", m_accumulatedSamples);
+    if (m_displayShader && m_displayShader->isValid()) {
+        m_displayShader->use();
+        m_displayShader->setInt("u_accumTexture", 0);
+        m_displayShader->setInt("u_sampleCount", m_accumulator->get_sample_count());
+        m_displayShader->setFloat("u_exposure", m_exposure);
+        m_displayShader->setInt("u_enableACES", m_useACESToneMap ? 1 : 0);
         
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, m_accumTexture);
+        glBindTexture(GL_TEXTURE_2D, m_accumulator->get_result_texture());
         
         glBindVertexArray(m_quadVAO);
         glDrawArrays(GL_TRIANGLES, 0, 6);
         glBindVertexArray(0);
         
-        m_accumulationShader->unuse();
+        m_displayShader->unuse();
     }
     
-    // === STEP 3: Render grid overlay ===
+    // === STEP 4: Render grid overlay ===
     if (m_gridShader && m_gridShader->isValid()) {
         renderGrid(camera);
     }
@@ -228,6 +248,7 @@ void Renderer::render(const Scene& scene, const Camera& camera) {
 }
 
 void Renderer::updateSceneDataForShader(const Scene& scene) {
+    // Same as before...
     m_sphereData.clear();
     m_planeData.clear();
     m_cubeData.clear();
@@ -271,6 +292,7 @@ void Renderer::updateSceneDataForShader(const Scene& scene) {
         }
     }
     
+    // Upload to shader
     for (size_t i = 0; i < m_sphereData.size(); i++) {
         const auto& s = m_sphereData[i];
         std::string base = "u_spheres[" + std::to_string(i) + "]";
@@ -313,6 +335,7 @@ void Renderer::updateSceneDataForShader(const Scene& scene) {
     m_pathTracerShader->setInt("u_numPlanes", static_cast<int>(m_planeData.size()));
     m_pathTracerShader->setInt("u_numCubes", static_cast<int>(m_cubeData.size()));
 }
+
 
 void Renderer::renderGrid(const Camera& camera) {
     if (!m_gridShader->isValid() || !m_gridVAO) return;
@@ -406,11 +429,19 @@ void Renderer::reloadShaders() {
     rm.clearShaders();
     
     m_pathTracerShader = rm.loadShader("pathtracer", "shaders/pathtracer.vert", "shaders/pathtracer.frag");
-    m_accumulationShader = rm.loadShader("accumulation", "shaders/accumulation.vert", "shaders/accumulation.frag");
+    m_displayShader = rm.loadShader("display", "shaders/display.vert", "shaders/display.frag");
     m_wireframeShader = rm.loadShader("wireframe", "shaders/wireframe.vert", "shaders/wireframe.frag");
     m_gridShader = rm.loadShader("grid", "shaders/grid.vert", "shaders/grid.frag");
     
     resetAccumulation();
+}
+
+int Renderer::getAccumulatedSamples() const {
+    return m_accumulator ? m_accumulator->get_sample_count() : 0;
+}
+
+void Renderer::updateStats() {
+    m_fps = Time::getFPS();
 }
 
 void Renderer::renderSelectionOutline(const Object& object, const Camera& camera) {
@@ -598,8 +629,4 @@ void Renderer::renderPlaneWireframe() {
     glBindVertexArray(0);
     glDeleteBuffers(1, &vbo);
     glDeleteVertexArrays(1, &vao);
-}
-
-void Renderer::updateStats() {
-    m_fps = Time::getFPS();
 }

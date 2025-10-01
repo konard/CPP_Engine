@@ -7,10 +7,8 @@ uniform sampler2D u_accumTexture;
 uniform int u_sampleCount;
 
 void main() {
-    // Read TOTAL accumulated radiance (not averaged yet!)
     vec3 accum = texture(u_accumTexture, TexCoord).rgb;
     
-    // Average by TOTAL sample count (not per-frame SPP!)
     vec3 color = accum / float(max(u_sampleCount, 1));
     
     // ACES Filmic tone mapping
