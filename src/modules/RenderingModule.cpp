@@ -32,14 +32,27 @@ void RenderingModule::shutdown() {
 }
 
 void RenderingModule::render(const Scene& scene, const Camera& camera) {
-    if (m_renderer) {
+    if (!m_renderer) {
+        LOG_ERROR("Renderer is null!");
+        return;
+    }
+    
+    try {
         m_renderer->render(scene, camera);
+    } catch (const std::exception& e) {
+        LOG_ERROR("Render error: {}", e.what());
     }
 }
 
 void RenderingModule::clear() {
-    if (m_renderer) {
+    if (!m_renderer) {
+        return;
+    }
+    
+    try {
         m_renderer->clear();
+    } catch (const std::exception& e) {
+        LOG_ERROR("Clear error: {}", e.what());
     }
 }
 

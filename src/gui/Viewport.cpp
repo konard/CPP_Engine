@@ -106,11 +106,24 @@ void Viewport::handleInput(Scene& scene, Camera& camera) {
 }
 
 void Viewport::renderViewportContent(Scene& scene, Camera& camera, Renderer& renderer) {
+    if (!m_framebuffer) {
+        LOG_ERROR("Framebuffer is null!");
+        return;
+    }
+    
     m_framebuffer->bind();
     
-    glViewport(0, 0, static_cast<int>(m_viewportSize.x), static_cast<int>(m_viewportSize.y));
-
-    renderer.setViewportSize(static_cast<int>(m_viewportSize.x), static_cast<int>(m_viewportSize.y));
+    int width = static_cast<int>(m_viewportSize.x);
+    int height = static_cast<int>(m_viewportSize.y);
+    
+    if (width <= 0 || height <= 0) {
+        LOG_ERROR("Invalid viewport size: {}x{}", width, height);
+        m_framebuffer->unbind();
+        return;
+    }
+    
+    glViewport(0, 0, width, height);
+    renderer.setViewportSize(width, height);
     
     glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);

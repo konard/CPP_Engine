@@ -6,7 +6,7 @@
 #include "modules/EditorModule.h"
 #include "core/Logger.h"
 #include "core/Time.h"
-#include "core/Window.h"       
+#include "core/Window.h"        
 #include "renderer/Renderer.h" 
 #include "scene/Scene.h"        
 #include "scene/Camera.h"       
@@ -80,38 +80,55 @@ void Application::run() {
 }
 
 void Application::main_loop() {
+    static int frame_count = 0;
+    frame_count++;
+    
+    // Лог каждые 60 кадров
+    if (frame_count % 60 == 0) {
+        LOG_DEBUG("Frame {}", frame_count);
+    }
+    
     float current_time = static_cast<float>(glfwGetTime());
     float delta_time = current_time - m_last_frame_time;
     m_last_frame_time = current_time;
     
-    // Poll events
+    LOG_DEBUG("Step 1: Poll events");
     if (m_core) {
         m_core->poll_events();
     }
     
-    // Update file watcher
+    LOG_DEBUG("Step 2: Update file watcher");
     if (m_file_watcher) {
         m_file_watcher->update();
     }
     
-    // Update all modules
+    LOG_DEBUG("Step 3: Update modules");
     auto& mgr = MiniGPU::ModuleManager::instance();
     mgr.update_all(delta_time);
     
-    // Render
+    LOG_DEBUG("Step 4: Render scene");
     if (m_rendering && m_scene_module) {
-        m_rendering->clear();
-        m_rendering->render(*m_scene_module->scene(), *m_scene_module->camera());
+        auto* renderer = m_rendering->renderer();
+        auto* scene = m_scene_module->scene();
+        auto* camera = m_scene_module->camera();
+        
+        if (renderer && scene && camera) {
+            m_rendering->clear();
+            m_rendering->render(*scene, *camera);
+        }
     }
     
-    if (m_editor) {
+    LOG_DEBUG("Step 5: Render editor");
+    if (m_editor && m_editor->is_initialized()) {
         m_editor->render();
     }
     
-    // Swap buffers
+    LOG_DEBUG("Step 6: Swap buffers");
     if (m_core) {
         m_core->swap_buffers();
     }
+    
+    LOG_DEBUG("Frame complete");
 }
 
 void Application::shutdown() {

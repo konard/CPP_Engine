@@ -120,6 +120,15 @@ void Renderer::render(const Scene& scene, const Camera& camera) {
     if (!m_pathTracerShader->isValid()) {
         return;
     }
+
+    if (!m_pathTracerShader || !m_pathTracerShader->isValid()) {
+        LOG_WARN("Path tracer shader not loaded, skipping render");
+        return;
+    }
+    
+    if (m_gridShader && m_gridShader->isValid()) {
+        renderGrid(camera);
+    }
     
     renderGrid(camera);
     
