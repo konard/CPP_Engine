@@ -1,6 +1,6 @@
 #include "TransformGizmo.h"
 #include "scene/Object.h"
-#include "scene/Camera.h"
+#include "scene/CameraBase.h"
 #include "renderer/Renderer.h"
 #include "core/Input.h"
 #include <imgui.h>     

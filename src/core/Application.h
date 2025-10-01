@@ -4,6 +4,7 @@ namespace MiniGPU {
     class CoreModule;
     class RenderingModule;
     class SceneModule;
+    class CameraModule;
     class EditorModule;
 }
 
@@ -26,6 +27,7 @@ private:
     MiniGPU::CoreModule* m_core = nullptr;
     MiniGPU::RenderingModule* m_rendering = nullptr;
     MiniGPU::SceneModule* m_scene_module = nullptr;
+    MiniGPU::CameraModule* m_camera_module = nullptr;  
     MiniGPU::EditorModule* m_editor = nullptr;
     
     FileWatcher* m_file_watcher = nullptr;

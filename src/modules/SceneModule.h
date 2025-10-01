@@ -4,10 +4,17 @@
 #include <memory>
 
 class Scene;
-class Camera;
 
 namespace MiniGPU {
 
+class CameraModule;
+
+/**
+ * @brief Scene management module
+ * 
+ * Manages scene lifecycle and objects.
+ * Works with CameraModule for rendering.
+ */
 class SceneModule : public Module {
 public:
     SceneModule();
@@ -18,11 +25,14 @@ public:
     void update(float dt) override;
 
     Scene* scene() const { return m_scene.get(); }
-    Camera* camera() const { return m_camera.get(); }
+    
+    // Camera module dependency
+    void set_camera_module(CameraModule* camera_module) { m_camera_module = camera_module; }
+    CameraModule* camera_module() const { return m_camera_module; }
 
 private:
     std::unique_ptr<Scene> m_scene;
-    std::unique_ptr<Camera> m_camera;
+    CameraModule* m_camera_module = nullptr;  // Dependency injection
 };
 
 } // namespace MiniGPU

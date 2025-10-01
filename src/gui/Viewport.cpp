@@ -3,7 +3,7 @@
 #include "editor/SelectionManager.h"
 #include "editor/TransformGizmo.h"
 #include "scene/Scene.h"
-#include "scene/Camera.h"
+#include "scene/CameraBase.h"
 #include "renderer/Renderer.h"
 #include "core/Input.h"
 #include "core/Logger.h"

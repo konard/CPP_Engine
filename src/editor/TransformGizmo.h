@@ -23,8 +23,8 @@ public:
     TransformGizmo();
     ~TransformGizmo() = default;
     
-    void update(Object& object, Camera& camera);
-    void render(Renderer& renderer, Camera& camera);
+    void TransformGizmo::update(Object& object, MiniGPU::CameraBase& camera)
+    void TransformGizmo::render(Renderer& renderer, MiniGPU::CameraBase& camera)
     
     // Mode and space
     void setMode(GizmoMode mode) { m_mode = mode; }

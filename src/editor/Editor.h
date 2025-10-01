@@ -6,23 +6,30 @@
 class Window;
 class Renderer;
 class Scene;
-class Camera;
-class EditorCamera;
 class SelectionManager;
 class TransformGizmo;
 class GUI;
 
+namespace MiniGPU {
+    class CameraModule;
+}
+
 enum class ObjectType;
 
 enum class EditorMode {
-    Object,  // Default mode for object selection and basic transforms
-    Edit,    // Edit mode with advanced transform gizmo controls
+    Object,  // Default mode for object selection
+    Edit,    // Edit mode with transform gizmo
     Play     // Game simulation mode
 };
 
+/**
+ * @brief Main editor class
+ * 
+ * Integrates with CameraModule instead of owning a camera.
+ */
 class Editor {
 public:
-    Editor(Window& window, Renderer& renderer, Scene& scene, Camera& camera);
+    Editor(Window& window, Renderer& renderer, Scene& scene, MiniGPU::CameraModule& camera_module);
     ~Editor();
     
     void update(float dt);
@@ -38,6 +45,7 @@ public:
     SelectionManager& getSelection() { return *m_selectionManager; }
     TransformGizmo& getGizmo() { return *m_transformGizmo; }
     Renderer& getRenderer();
+    MiniGPU::CameraModule& getCameraModule() { return m_cameraModule; }
     
     // Gizmo control
     void activateGizmo();
@@ -56,15 +64,13 @@ private:
     void renderEditor();
     void processShortcuts();
     
-    // Utility functions
     Vec3 generateRandomColor();
     
     Window& m_window;
     Renderer& m_renderer;
     Scene& m_scene;
-    Camera& m_camera;
+    MiniGPU::CameraModule& m_cameraModule;  // Use camera module instead of owning camera
     
-    std::unique_ptr<EditorCamera> m_editorCamera;
     std::unique_ptr<SelectionManager> m_selectionManager;
     std::unique_ptr<TransformGizmo> m_transformGizmo;
     std::unique_ptr<GUI> m_gui;

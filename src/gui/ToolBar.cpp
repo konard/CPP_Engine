@@ -2,7 +2,7 @@
 #include "editor/Editor.h"
 #include "editor/TransformGizmo.h"
 #include "scene/Scene.h"
-#include "scene/Camera.h"
+#include "scene/CameraBase.h"
 #include "renderer/Renderer.h"
 
 #include <imgui.h>

@@ -9,8 +9,11 @@
 
 class Scene;
 class Object;
-class Camera;
 class Renderer;
+
+namespace MiniGPU {
+    class CameraBase;  // Forward declaration
+}
 
 // Callback types
 using ObjectFocusCallback = std::function<void(const Vec3& position, float radius)>;
@@ -28,7 +31,7 @@ public:
     ~SelectionManager() = default;
     
     void update();
-    void renderSelection(Renderer& renderer, Camera& camera);
+    void renderSelection(Renderer& renderer, const MiniGPU::CameraBase& camera);  
     
     // Callback setters
     void setObjectFocusCallback(const ObjectFocusCallback& callback) { m_objectFocusCallback = callback; }
@@ -47,7 +50,7 @@ public:
     
     // Mouse picking
     Object* pickObject(const Ray& ray);
-    void handleMousePicking(const Vec2& mousePos, const Camera& camera);
+    void handleMousePicking(const Vec2& mousePos, const MiniGPU::CameraBase& camera);
     
     // Bounds calculation
     void getSelectionBounds(Vec3& minBounds, Vec3& maxBounds) const;

@@ -5,9 +5,10 @@
 
 class Renderer;
 class Scene;
-class Camera;
 
 namespace MiniGPU {
+
+class CameraBase;  
 
 class RenderingModule : public Module {
 public:
@@ -17,7 +18,7 @@ public:
     bool initialize() override;
     void shutdown() override;
 
-    void render(const Scene& scene, const Camera& camera);
+    void render(const Scene& scene, const CameraBase& camera);  
     void clear();
     
     Renderer* renderer() const { return m_renderer.get(); }

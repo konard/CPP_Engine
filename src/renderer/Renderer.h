@@ -2,11 +2,11 @@
 
 #include "Shader.h"
 #include "math/Vec2.h"
+#include "scene/CameraBase.h"
 #include <memory>
 #include <vector>
 
 class Scene;
-class Camera;
 class Object;
 class Accumulator;
 struct IntersectionData;
@@ -16,7 +16,7 @@ public:
     Renderer();
     ~Renderer();
     
-    void render(const Scene& scene, const Camera& camera);
+    void render(const Scene& scene, const MiniGPU::CameraBase& camera);
     void clear();
     void reloadShaders();
     
@@ -53,8 +53,8 @@ public:
     int getDrawCalls() const { return m_drawCalls; }
     
     // Selection/outline rendering
-    void renderSelectionOutline(const Object& object, const Camera& camera);
-    void renderHoverOutline(const Object& object, const Camera& camera);
+    void renderSelectionOutline(const Object& object, const MiniGPU::CameraBase& camera);
+    void renderHoverOutline(const Object& object, const MiniGPU::CameraBase& camera);
     
     // Accumulation control
     void resetAccumulation();
@@ -74,7 +74,7 @@ private:
     void updateSceneDataForShader(const Scene& scene);
     
     // Rendering helpers
-    void renderGrid(const Camera& camera);
+    void renderGrid(const MiniGPU::CameraBase& camera);
     void updateStats();
     
     // Wireframe rendering
@@ -83,10 +83,10 @@ private:
     void renderCubeWireframe();
     void renderPlaneWireframe();
     
-    std::shared_ptr<Shader> m_pathTracerShader;  // Path tracing
-    std::shared_ptr<Shader> m_displayShader;     // Tone mapping & display
-    std::shared_ptr<Shader> m_wireframeShader;   // Debug wireframe
-    std::shared_ptr<Shader> m_gridShader;        // Floor grid
+    std::shared_ptr<Shader> m_pathTracerShader;
+    std::shared_ptr<Shader> m_displayShader;
+    std::shared_ptr<Shader> m_wireframeShader;
+    std::shared_ptr<Shader> m_gridShader;
     
     std::vector<IntersectionData> m_sphereData;
     std::vector<IntersectionData> m_planeData;
@@ -94,7 +94,6 @@ private:
     
     unsigned int m_quadVAO = 0, m_quadVBO = 0;
     unsigned int m_gridVAO = 0, m_gridVBO = 0, m_gridIBO = 0;
-    
     
     // Path tracer output (HDR, temporary)
     unsigned int m_pathTracerTexture = 0;
@@ -107,7 +106,7 @@ private:
     unsigned int m_displayTexture = 0;
     unsigned int m_displayFramebuffer = 0;
     
-    // === Rendering parameters ===
+    // Rendering parameters
     Vec2 m_viewportSize{1920, 1080};
     
     int m_samplesPerPixel = 1;
@@ -115,8 +114,8 @@ private:
     
     // Post-processing
     float m_exposure = 1.0f;
-    bool m_useACESToneMap = true; 
-        
+    bool m_useACESToneMap = true;
+    
     // Stats
     float m_fps = 0.0f;
     int m_drawCalls = 0;

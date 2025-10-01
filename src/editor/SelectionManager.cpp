@@ -1,9 +1,9 @@
-#include "SelectionManager.h"
+#include "editor/SelectionManager.h"
 #include "core/Input.h"
 #include "scene/Scene.h"
 #include "scene/Object.h"
 #include "core/Logger.h"
-#include "scene/Camera.h"
+#include "scene/CameraBase.h"  
 #include "renderer/Renderer.h"
 #include "math/Ray.h"
 #include <GLFW/glfw3.h>
@@ -19,7 +19,7 @@ void SelectionManager::update() {
     }
 }
 
-void SelectionManager::renderSelection(Renderer& renderer, Camera& camera) {
+void SelectionManager::renderSelection(Renderer& renderer, const MiniGPU::CameraBase& camera) {
     for (Object* object : m_selectedObjects) {
         if (object) {
             renderer.renderSelectionOutline(*object, camera);
@@ -37,19 +37,16 @@ void SelectionManager::selectObject(Object* object) {
         return;
     }
     
-    // First deselect all objects
     for (Object* obj : m_selectedObjects) {
         if (obj) {
             obj->setSelected(false);
         }
     }
     
-    // Clear list and add new object
     m_selectedObjects.clear();
     m_selectedObjects.push_back(object);
     object->setSelected(true);
     
-    // Set selected object in scene (important!)
     m_scene.setSelectedObject(object);
     
     LOG_INFO("Object '{}' selected", object->getName());
@@ -93,7 +90,6 @@ Object* SelectionManager::pickObject(const Ray& ray) {
     Object* closestObject = nullptr;
     
     const auto& objects = m_scene.getObjects();
-    LOG_DEBUG("Ray picking, checking {} objects", objects.size());
     
     for (const auto& obj : objects) {
         float distance;
@@ -125,15 +121,15 @@ Object* SelectionManager::pickObject(const Ray& ray) {
         if (hit && distance < closestDistance && distance > 0.001f) {
             closestDistance = distance;
             closestObject = obj.get();
-            LOG_DEBUG("Hit object '{}' at distance {}", obj->getName(), distance);
         }
     }
     
     return closestObject;
 }
 
-void SelectionManager::handleMousePicking(const Vec2& mousePos, const Camera& camera) {
-    Ray ray = camera.screenPointToRay(mousePos);
+void SelectionManager::handleMousePicking(const Vec2& mousePos, const MiniGPU::CameraBase& camera) {
+    Vec2 screenSize = {1920, 1080}; // TODO: get from viewport
+    Ray ray = camera.screen_to_world_ray(mousePos, screenSize);
     Object* hitObject = pickObject(ray);
     
     bool isDoubleClick = Input::isMouseButtonDoubleClicked(GLFW_MOUSE_BUTTON_LEFT);
@@ -144,29 +140,21 @@ void SelectionManager::handleMousePicking(const Vec2& mousePos, const Camera& ca
         if (isDoubleClick) {
             LOG_INFO("Double click on object '{}'", hitObject->getName());
             
-            // Always select on double click
             selectObject(hitObject);
             
-            // Focus camera on double-clicked object
             if (m_objectFocusCallback) {
                 Vec3 position = hitObject->getTransform().position;
                 float radius = hitObject->getTransform().scale.x;
-                LOG_INFO("Focusing camera on object '{}'", hitObject->getName());
                 m_objectFocusCallback(position, radius);
             }
             
-            // Activate transform gizmo (this will be picked up by Editor)
             if (m_activateGizmoCallback) {
                 m_activateGizmoCallback();
             }
         } else {
-            // Single click just selects the object
             selectObject(hitObject);
         }
     } else {
-        LOG_INFO("Ray did not hit any object");
-        
-        // On single click in empty space, deselect all
         if (!isDoubleClick) {
             deselectAll();
         }
@@ -214,7 +202,6 @@ bool SelectionManager::rayIntersectSphere(const Ray& ray, const Vec3& center, fl
     float t1 = (-b - sqrtD) / (2.0f * a);
     float t2 = (-b + sqrtD) / (2.0f * a);
     
-    // Use nearest positive intersection
     if (t1 > 0.001f) {
         distance = t1;
         return true;

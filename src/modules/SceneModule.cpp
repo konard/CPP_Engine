@@ -1,6 +1,6 @@
-#include "SceneModule.h"
+#include "modules/SceneModule.h"
+#include "modules/CameraModule.h"
 #include "scene/Scene.h"
-#include "scene/Camera.h"
 #include "core/Logger.h"
 
 namespace MiniGPU {
@@ -15,11 +15,7 @@ bool SceneModule::initialize() {
     
     try {
         m_scene = std::make_unique<Scene>();
-        m_camera = std::make_unique<Camera>();
-        
         m_scene->createDefaultScene();
-        m_camera->setPosition({5, 5, 5});
-        m_camera->lookAt({0, 0, 0});
         
         m_initialized = true;
         LOG_INFO("Scene Module initialized");
@@ -33,16 +29,12 @@ bool SceneModule::initialize() {
 void SceneModule::shutdown() {
     LOG_INFO("Shutting down Scene Module");
     m_scene.reset();
-    m_camera.reset();
     m_initialized = false;
 }
 
 void SceneModule::update(float dt) {
     if (m_scene) {
         m_scene->update(dt);
-    }
-    if (m_camera) {
-        m_camera->update(dt);
     }
 }
 

@@ -7,13 +7,20 @@ class Editor;
 class Window;
 class Renderer;
 class Scene;
-class Camera;
 
 namespace MiniGPU {
 
+class CameraModule;
+
+/**
+ * @brief Editor module
+ * 
+ * Manages editor lifecycle and GUI.
+ * Integrates with CameraModule for viewport controls.
+ */
 class EditorModule : public Module {
 public:
-    EditorModule(Window& window, Renderer& renderer, Scene& scene, Camera& camera);
+    EditorModule(Window& window, Renderer& renderer, Scene& scene, CameraModule& camera_module);
     ~EditorModule() override;
 
     bool initialize() override;
@@ -29,7 +36,7 @@ private:
     Window& m_window;
     Renderer& m_renderer;
     Scene& m_scene;
-    Camera& m_camera;
+    CameraModule& m_camera_module;
     
     std::unique_ptr<Editor> m_editor;
 };

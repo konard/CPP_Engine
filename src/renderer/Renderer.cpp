@@ -1,7 +1,7 @@
-#include "Renderer.h"
-#include "Accumulator.h"
+#include "renderer/Renderer.h"
+#include "renderer/Accumulator.h"
 #include "scene/Scene.h"
-#include "scene/Camera.h"
+#include "scene/CameraBase.h"
 #include "scene/Object.h"
 #include "core/Logger.h"
 #include "core/Time.h"
@@ -27,7 +27,6 @@ Renderer::Renderer() {
     );
     
     createPathTracerTarget();
-    
     createDisplayTexture();
     
     // Load shaders
@@ -45,7 +44,7 @@ Renderer::Renderer() {
     m_gridShader = rm.loadShader(
         "grid", "shaders/grid.vert", "shaders/grid.frag");
     
-    LOG_INFO("Renderer initialized (Progressive PT with proper accumulation)");
+    LOG_INFO("Renderer initialized (Progressive PT with CameraBase)");
 }
 
 Renderer::~Renderer() {
@@ -153,7 +152,6 @@ void Renderer::setViewportSize(int width, int height) {
     LOG_INFO("Viewport resized to {}x{}", width, height);
 }
 
-
 void Renderer::resetAccumulation() {
     m_accumulator->reset();
     LOG_DEBUG("Accumulation reset");
@@ -165,16 +163,16 @@ void Renderer::clear() {
     m_drawCalls = 0;
 }
 
-void Renderer::render(const Scene& scene, const Camera& camera) {
+void Renderer::render(const Scene& scene, const MiniGPU::CameraBase& camera) {
     if (!m_pathTracerShader || !m_pathTracerShader->isValid()) {
         LOG_ERROR("PathTracer shader invalid!");
         return;
     }
     
     // Detect changes → reset accumulation
-    if (camera.hasChanged() || scene.hasChanged()) {
+    if (camera.has_changed() || scene.hasChanged()) {
         resetAccumulation();
-        const_cast<Camera&>(camera).clearChanged();
+        const_cast<MiniGPU::CameraBase&>(camera).clear_changed();
         const_cast<Scene&>(scene).clearChanged();
     }
     
@@ -186,11 +184,11 @@ void Renderer::render(const Scene& scene, const Camera& camera) {
     m_pathTracerShader->use();
     
     // Camera uniforms
-    m_pathTracerShader->setVec3("u_cameraPos", camera.getPosition());
-    m_pathTracerShader->setVec3("u_cameraDir", camera.getDirection());
-    m_pathTracerShader->setVec3("u_cameraUp", camera.getUp());
-    m_pathTracerShader->setVec3("u_cameraRight", camera.getRight());
-    m_pathTracerShader->setFloat("u_fov", camera.getFov());
+    m_pathTracerShader->setVec3("u_cameraPos", camera.get_position());
+    m_pathTracerShader->setVec3("u_cameraDir", camera.get_forward());
+    m_pathTracerShader->setVec3("u_cameraUp", camera.get_up());
+    m_pathTracerShader->setVec3("u_cameraRight", camera.get_right());
+    m_pathTracerShader->setFloat("u_fov", camera.settings().fov);
     m_pathTracerShader->setVec2("u_resolution", m_viewportSize);
     
     // Rendering uniforms
@@ -248,7 +246,6 @@ void Renderer::render(const Scene& scene, const Camera& camera) {
 }
 
 void Renderer::updateSceneDataForShader(const Scene& scene) {
-    // Same as before...
     m_sphereData.clear();
     m_planeData.clear();
     m_cubeData.clear();
@@ -336,8 +333,7 @@ void Renderer::updateSceneDataForShader(const Scene& scene) {
     m_pathTracerShader->setInt("u_numCubes", static_cast<int>(m_cubeData.size()));
 }
 
-
-void Renderer::renderGrid(const Camera& camera) {
+void Renderer::renderGrid(const MiniGPU::CameraBase& camera) {
     if (!m_gridShader->isValid() || !m_gridVAO) return;
     
     glEnable(GL_BLEND);
@@ -345,12 +341,12 @@ void Renderer::renderGrid(const Camera& camera) {
     
     m_gridShader->use();
     
-    Mat4 view = camera.getViewMatrix();
-    Mat4 proj = camera.getProjectionMatrix(m_viewportSize.x / m_viewportSize.y);
+    Mat4 view = camera.get_view_matrix();
+    Mat4 proj = camera.get_projection_matrix();
     Mat4 mvp = proj * view;
     
     m_gridShader->setMat4("u_mvp", mvp);
-    m_gridShader->setVec3("u_cameraPos", camera.getPosition());
+    m_gridShader->setVec3("u_cameraPos", camera.get_position());
     m_gridShader->setVec3("u_gridColor", Vec3{0.3f, 0.3f, 0.3f});
     m_gridShader->setFloat("u_fadeDistance", 50.0f);
     
@@ -444,7 +440,7 @@ void Renderer::updateStats() {
     m_fps = Time::getFPS();
 }
 
-void Renderer::renderSelectionOutline(const Object& object, const Camera& camera) {
+void Renderer::renderSelectionOutline(const Object& object, const MiniGPU::CameraBase& camera) {
     if (!m_wireframeShader->isValid()) return;
     
     glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
@@ -453,8 +449,8 @@ void Renderer::renderSelectionOutline(const Object& object, const Camera& camera
     m_wireframeShader->use();
     
     Mat4 model = object.getTransform().getMatrix();
-    Mat4 view = camera.getViewMatrix();
-    Mat4 proj = camera.getProjectionMatrix(m_viewportSize.x / m_viewportSize.y);
+    Mat4 view = camera.get_view_matrix();
+    Mat4 proj = camera.get_projection_matrix();
     Mat4 mvp = proj * view * model;
     
     m_wireframeShader->setMat4("u_mvp", mvp);
@@ -468,7 +464,7 @@ void Renderer::renderSelectionOutline(const Object& object, const Camera& camera
     glLineWidth(1.0f);
 }
 
-void Renderer::renderHoverOutline(const Object& object, const Camera& camera) {
+void Renderer::renderHoverOutline(const Object& object, const MiniGPU::CameraBase& camera) {
     if (!m_wireframeShader->isValid()) return;
     
     glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
@@ -477,8 +473,8 @@ void Renderer::renderHoverOutline(const Object& object, const Camera& camera) {
     m_wireframeShader->use();
     
     Mat4 model = object.getTransform().getMatrix();
-    Mat4 view = camera.getViewMatrix();
-    Mat4 proj = camera.getProjectionMatrix(m_viewportSize.x / m_viewportSize.y);
+    Mat4 view = camera.get_view_matrix();
+    Mat4 proj = camera.get_projection_matrix();
     Mat4 mvp = proj * view * model;
     
     m_wireframeShader->setMat4("u_mvp", mvp);

@@ -1,34 +1,33 @@
-#include "Editor.h"
-#include "EditorCamera.h"
-#include "SelectionManager.h"
-#include "TransformGizmo.h"
+#include "editor/Editor.h"
+#include "editor/SelectionManager.h"
+#include "editor/TransformGizmo.h"
+#include "modules/CameraModule.h"  
+#include "scene/CameraBase.h"      
 #include "core/Window.h"
 #include "core/Logger.h"
-#include "core/Input.h"  
+#include "core/Input.h"
 #include "renderer/Renderer.h"
 #include "scene/Scene.h"
-#include "scene/Camera.h"
 #include "gui/GUI.h"
 #include "utils/Random.h"
 
-#include <GLFW/glfw3.h>  
+#include <GLFW/glfw3.h>
 
-Editor::Editor(Window& window, Renderer& renderer, Scene& scene, Camera& camera)
-    : m_window(window), m_renderer(renderer), m_scene(scene), m_camera(camera) {
+Editor::Editor(Window& window, Renderer& renderer, Scene& scene, MiniGPU::CameraModule& camera_module)
+    : m_window(window), m_renderer(renderer), m_scene(scene), m_cameraModule(camera_module) {
     initializeEditor();
 }
 
 Editor::~Editor() = default;
 
 void Editor::initializeEditor() {
-    m_editorCamera = std::make_unique<EditorCamera>(m_camera);
     m_selectionManager = std::make_unique<SelectionManager>(m_scene);
     m_transformGizmo = std::make_unique<TransformGizmo>();
     
     // Set focus callback for selection manager
     m_selectionManager->setObjectFocusCallback(
         [this](const Vec3& position, float radius) {
-            m_editorCamera->focusOnObject(position, radius);
+            m_cameraModule.focus_on_point(position, radius);
         }
     );
     
@@ -42,16 +41,17 @@ void Editor::initializeEditor() {
     
     m_gui = std::make_unique<GUI>(m_window, *this);
     
-    LOG_INFO("Editor initialized with callbacks");
+    LOG_INFO("Editor initialized with CameraModule");
 }
 
 void Editor::update(float dt) {
     m_isViewportFocused = m_gui->isViewportFocused();
     m_isViewportHovered = m_gui->isViewportHovered();
     
-    updateEditor(dt);
+    // Set viewport focus for camera module
+    m_cameraModule.set_viewport_focused(m_isViewportFocused);
     
-    // Process editor shortcuts
+    updateEditor(dt);
     processShortcuts();
 }
 
@@ -60,30 +60,38 @@ void Editor::render() {
 }
 
 void Editor::updateEditor(float dt) {
-    m_editorCamera->update(dt, m_isViewportFocused);
     m_selectionManager->update();
     
     if (m_selectionManager->hasSelection()) {
         Object* selectedObject = m_selectionManager->getSelectedObject();
         if (selectedObject) {
-            m_transformGizmo->update(*selectedObject, m_camera);
+            auto* camera = m_cameraModule.get_active_camera();
+            if (camera) {
+                m_transformGizmo->update(*selectedObject, *camera);
+            }
         }
     }
     
-    m_gui->update(m_scene, m_camera, m_renderer);
+    auto* camera = m_cameraModule.get_active_camera();
+    if (camera) {
+        m_gui->update(m_scene, *camera, m_renderer);
+    }
 }
 
 void Editor::renderEditor() {
-    m_renderer.render(m_scene, m_camera);
+    auto* camera = m_cameraModule.get_active_camera();
+    if (!camera) return;
+    
+    m_renderer.render(m_scene, *camera);
     
     if (m_selectionManager->hasSelection() && (m_gizmoActive || m_mode == EditorMode::Edit)) {
         Object* selectedObject = m_selectionManager->getSelectedObject();
         if (selectedObject) {
-            m_transformGizmo->render(m_renderer, m_camera);
+            m_transformGizmo->render(m_renderer, *camera);
         }
     }
     
-    m_selectionManager->renderSelection(m_renderer, m_camera);
+    m_selectionManager->renderSelection(m_renderer, *camera);
     
     m_gui->render();
 }
@@ -97,33 +105,24 @@ void Editor::processShortcuts() {
         return;
     }
     
-    // Get key states from Input system
     bool ctrlPressed = Input::isKeyHeld(GLFW_KEY_LEFT_CONTROL) || Input::isKeyHeld(GLFW_KEY_RIGHT_CONTROL);
     bool shiftPressed = Input::isKeyHeld(GLFW_KEY_LEFT_SHIFT) || Input::isKeyHeld(GLFW_KEY_RIGHT_SHIFT);
-    bool altPressed = Input::isKeyHeld(GLFW_KEY_LEFT_ALT) || Input::isKeyHeld(GLFW_KEY_RIGHT_ALT);
-    
-    // Handle key presses
     
     // Transform tool shortcuts
     if (Input::isKeyPressed(GLFW_KEY_W)) {
         m_transformGizmo->setMode(GizmoMode::Translate);
-        LOG_DEBUG("Switched to Translate gizmo mode");
     }
     else if (Input::isKeyPressed(GLFW_KEY_E)) {
         m_transformGizmo->setMode(GizmoMode::Rotate);
-        LOG_DEBUG("Switched to Rotate gizmo mode");
     }
     else if (Input::isKeyPressed(GLFW_KEY_R)) {
         m_transformGizmo->setMode(GizmoMode::Scale);
-        LOG_DEBUG("Switched to Scale gizmo mode");
     }
     
     // Coordinate space toggle
     if (Input::isKeyPressed(GLFW_KEY_T)) {
         GizmoSpace space = m_transformGizmo->getSpace();
         m_transformGizmo->setSpace(space == GizmoSpace::World ? GizmoSpace::Local : GizmoSpace::World);
-        LOG_DEBUG("Toggled gizmo space to {}", 
-                 m_transformGizmo->getSpace() == GizmoSpace::World ? "World" : "Local");
     }
     
     // Delete selected object
@@ -131,7 +130,7 @@ void Editor::processShortcuts() {
         deleteSelectedObject();
     }
     
-    // Duplicate selected object (Ctrl+D)
+    // Duplicate selected object
     if (ctrlPressed && Input::isKeyPressed(GLFW_KEY_D)) {
         duplicateSelectedObject();
     }
@@ -158,12 +157,8 @@ void Editor::setMode(EditorMode mode) {
     
     m_mode = mode;
     
-    // Automatically activate gizmo in Edit mode
     if (mode == EditorMode::Edit) {
         m_gizmoActive = true;
-    }
-    else if (mode == EditorMode::Play) {
-        // TODO: Start game simulation
     }
     
     LOG_INFO("Editor mode set to {}", 
@@ -183,15 +178,12 @@ void Editor::createPrimitive(ObjectType type) {
     std::string name;
     std::unique_ptr<Object> object;
     
-    // Generate unique name
     int objectCount = m_scene.getObjectCount();
     
     switch (type) {
         case ObjectType::Sphere:
             name = "Sphere_" + std::to_string(objectCount);
             object = std::make_unique<Object>(name, type);
-            
-            // Set default properties for sphere
             object->getTransform().position = {0, 1, 0};
             object->getTransform().scale = {1, 1, 1};
             object->getMaterial().color = generateRandomColor();
@@ -201,8 +193,6 @@ void Editor::createPrimitive(ObjectType type) {
         case ObjectType::Cube:
             name = "Cube_" + std::to_string(objectCount);
             object = std::make_unique<Object>(name, type);
-            
-            // Set default properties for cube
             object->getTransform().position = {0, 0.5f, 0};
             object->getTransform().scale = {1, 1, 1};
             object->getMaterial().color = generateRandomColor();
@@ -212,8 +202,6 @@ void Editor::createPrimitive(ObjectType type) {
         case ObjectType::Plane:
             name = "Plane_" + std::to_string(objectCount);
             object = std::make_unique<Object>(name, type);
-            
-            // Set default properties for plane
             object->getTransform().position = {0, 0, 0};
             object->getTransform().scale = {10, 1, 10};
             object->getMaterial().color = Vec3{0.8f, 0.8f, 0.8f};
@@ -225,24 +213,21 @@ void Editor::createPrimitive(ObjectType type) {
             return;
     }
     
-    // Place the object in front of the camera if possible
-    Vec3 cameraPos = m_camera.getPosition();
-    Vec3 cameraDir = m_camera.getDirection();
-    
-    // Position 5 units in front of the camera
-    Vec3 placementPos = cameraPos + cameraDir * 5.0f;
-    
-    // Make sure the Y coordinate is reasonable (for planes, keep at 0)
-    if (type != ObjectType::Plane) {
-        object->getTransform().position = placementPos;
+    // Place in front of camera
+    auto* camera = m_cameraModule.get_active_camera();
+    if (camera) {
+        Vec3 cameraPos = camera->get_position();
+        Vec3 cameraDir = camera->get_forward();
+        Vec3 placementPos = cameraPos + cameraDir * 5.0f;
+        
+        if (type != ObjectType::Plane) {
+            object->getTransform().position = placementPos;
+        }
     }
     
-    // Add to scene and select it
     Object* rawPtr = object.get();
     m_scene.addObject(std::move(object));
     m_selectionManager->selectObject(rawPtr);
-    
-    // Activate transform gizmo
     m_gizmoActive = true;
     
     LOG_INFO("Created {} primitive '{}'", 
@@ -281,20 +266,13 @@ void Editor::duplicateSelectedObject() {
         return;
     }
     
-    // Create a new object with the same properties
     std::string newName = selectedObject->getName() + "_Copy";
     std::unique_ptr<Object> newObject = std::make_unique<Object>(newName, selectedObject->getType());
     
-    // Copy transform
     newObject->getTransform() = selectedObject->getTransform();
-    
-    // Offset position slightly to avoid overlapping
     newObject->getTransform().position.x += 2.0f;
-    
-    // Copy material
     newObject->getMaterial() = selectedObject->getMaterial();
     
-    // Add to scene and select it
     Object* rawPtr = newObject.get();
     m_scene.addObject(std::move(newObject));
     m_selectionManager->selectObject(rawPtr);
@@ -315,17 +293,15 @@ void Editor::focusOnSelectedObject() {
     const Vec3& position = selectedObject->getTransform().position;
     float radius = selectedObject->getTransform().scale.x;
     
-    m_editorCamera->focusOnObject(position, radius);
+    m_cameraModule.focus_on_point(position, radius * 2.5f);
     LOG_INFO("Focused camera on object '{}'", selectedObject->getName());
 }
 
 Vec3 Editor::generateRandomColor() {
-    // Generate a pleasing random color
     float h = Random::uniform(0.0f, 360.0f);
     float s = Random::uniform(0.5f, 0.9f);
     float v = Random::uniform(0.7f, 1.0f);
     
-    // Convert HSV to RGB
     float c = v * s;
     float x = c * (1 - std::abs(std::fmod(h / 60.0f, 2) - 1));
     float m = v - c;

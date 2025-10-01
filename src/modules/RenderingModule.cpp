@@ -1,7 +1,7 @@
-#include "RenderingModule.h"
+#include "modules/RenderingModule.h"
 #include "renderer/Renderer.h"
 #include "scene/Scene.h"
-#include "scene/Camera.h"
+#include "scene/CameraBase.h"  
 #include "core/Logger.h"
 
 namespace MiniGPU {
@@ -31,7 +31,7 @@ void RenderingModule::shutdown() {
     m_initialized = false;
 }
 
-void RenderingModule::render(const Scene& scene, const Camera& camera) {
+void RenderingModule::render(const Scene& scene, const MiniGPU::CameraBase& camera) {
     if (!m_renderer) {
         LOG_ERROR("Renderer is null!");
         return;
