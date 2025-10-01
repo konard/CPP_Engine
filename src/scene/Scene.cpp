@@ -83,6 +83,7 @@ void Scene::createDefaultScene() {
 
 void Scene::addObject(std::unique_ptr<Object> object) {
     m_objects.push_back(std::move(object));
+    m_changed = true;  
 }
 
 void Scene::removeObject(int index) {
@@ -91,11 +92,11 @@ void Scene::removeObject(int index) {
             m_selectedObject = nullptr;
         }
         m_objects.erase(m_objects.begin() + index);
+        m_changed = true;  
         LOG_DEBUG("Object at index {} removed", index);
-    } else {
-        LOG_WARN("Attempted to remove object with invalid index: {}", index);
     }
 }
+
 
 int Scene::getSelectedIndex() const {
     if (!m_selectedObject) return -1;

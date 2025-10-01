@@ -29,7 +29,9 @@ void StatusBar::show(const Renderer& renderer) {
         ImGui::Text("|"); 
         ImGui::SameLine();
         
-        ImGui::Text("SPP: %d | Bounces: %d", 
+        int samples = renderer.getAccumulatedSamples();
+        ImGui::Text("Samples: %d | SPP: %d | Bounces: %d", 
+                    samples,
                     renderer.getSamplesPerPixel(), 
                     renderer.getMaxBounces());
         
@@ -38,7 +40,7 @@ void StatusBar::show(const Renderer& renderer) {
         float textWidth = 200.0f; 
         if (width > textWidth + 50) { 
             ImGui::SetCursorPosX(width - textWidth);
-            ImGui::Text("MiniGPU Engine | OpenGL 3.3");
+            ImGui::Text("MiniGPU Progressive PT");
         }
     }
     ImGui::End();

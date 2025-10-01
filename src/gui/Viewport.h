@@ -7,7 +7,6 @@ class Editor;
 class Scene;
 class Camera;
 class Renderer;
-class Framebuffer;
 
 class Viewport {
 public:
@@ -24,17 +23,14 @@ public:
 
 private:
     void handleInput(Scene& scene, Camera& camera);
-    void renderViewportContent(Scene& scene, Camera& camera, Renderer& renderer);
-    void renderOverlays(Scene& scene, Camera& camera, Renderer& renderer);
     void renderGizmos(Scene& scene, Camera& camera);
     
     Editor& m_editor;
-    std::unique_ptr<Framebuffer> m_framebuffer;
+    // std::unique_ptr<Framebuffer> m_framebuffer;
     
     Vec2 m_viewportSize{1280, 720};
     Vec2 m_viewportPos{0, 0};
     
     bool m_isFocused = false;
     bool m_isHovered = false;
-    bool m_firstFrame = true;
 };

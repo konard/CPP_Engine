@@ -26,6 +26,11 @@ std::shared_ptr<Shader> ResourceManager::loadShader(const std::string& name,
     return nullptr;
 }
 
+void ResourceManager::clearShaders() {
+    LOG_INFO("Clearing {} cached shaders", m_shaders.size());
+    m_shaders.clear();
+}
+
 std::shared_ptr<Shader> ResourceManager::getShader(const std::string& name) {
     auto it = m_shaders.find(name);
     if (it != m_shaders.end()) {
@@ -34,9 +39,4 @@ std::shared_ptr<Shader> ResourceManager::getShader(const std::string& name) {
     
     LOG_WARN("Shader '{}' not found", name);
     return nullptr;
-}
-
-void ResourceManager::clearShaders() {
-    LOG_INFO("Clearing {} cached shaders", m_shaders.size());
-    m_shaders.clear();
 }

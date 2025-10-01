@@ -61,6 +61,7 @@ Vec3 Camera::getPosition() const {
 
 void Camera::setPosition(const Vec3& pos) {
     m_position = pos;
+    m_changed = true;
     updateVectors();
 }
 
@@ -82,6 +83,7 @@ void Camera::lookAt(const Vec3& target) {
 void Camera::updateVectors() {
     float yawRad = m_yaw * M_PI / 180.0f;
     float pitchRad = m_pitch * M_PI / 180.0f;
+    m_changed = true;
     
     Vec3 direction;
     direction.x = std::cos(yawRad) * std::cos(pitchRad);
@@ -114,27 +116,24 @@ Ray Camera::screenPointToRay(const Vec2& screenPoint) const {
 Ray Camera::screenPointToRay(const Vec2& screenPoint, const Vec2& screenSize) const {
     m_lastScreenSize = screenSize;
     
-    // Преобразуем координаты экрана в NDC (-1 до 1)
+    // NDC: [-1, 1]
     float x = (2.0f * screenPoint.x) / screenSize.x - 1.0f;
     float y = 1.0f - (2.0f * screenPoint.y) / screenSize.y;
     
-    LOG_DEBUG("Screen point: [{:.1f}, {:.1f}] -> NDC: [{:.2f}, {:.2f}]", 
-             screenPoint.x, screenPoint.y, x, y);
-    
-    // Создаем луч в пространстве камеры
+    // Aspect ratio
     float aspect = screenSize.x / screenSize.y;
-    float tanHalfFov = std::tan(m_fov * 0.5f * M_PI / 180.0f);
     
+    // Vertical FOV to tangent
+    float tanHalfFov = std::tan(m_fov * 0.5f * (M_PI / 180.0f));
+    
+    // Ray direction in camera space (perspective projection)
     Vec3 rayDir;
     rayDir.x = x * aspect * tanHalfFov;
     rayDir.y = y * tanHalfFov;
-    rayDir.z = -1.0f; // Направление вперед
+    rayDir.z = -1.0f; // Forward
     
-    // Преобразуем в мировое пространство
-    Vec3 worldRayDir = rayDir.x * m_right + rayDir.y * m_up + rayDir.z * (-m_front);
-    worldRayDir.normalize();
-    
-    LOG_DEBUG("Ray direction: [{:.2f}, {:.2f}, {:.2f}]", worldRayDir.x, worldRayDir.y, worldRayDir.z);
+    // Transform to world space using camera basis
+    Vec3 worldRayDir = (rayDir.x * m_right + rayDir.y * m_up - rayDir.z * m_front).normalized();
     
     return Ray(m_position, worldRayDir);
 }

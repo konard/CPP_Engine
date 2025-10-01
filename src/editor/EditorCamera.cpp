@@ -75,33 +75,25 @@ void EditorCamera::updateOrbitCamera(float dt) {
     Vec2 mouseDelta = Input::getMouseDelta();
     float scrollDelta = Input::getScrollDelta();
     
-    LOG_DEBUG("Orbit camera: mouse delta [{:.1f}, {:.1f}], scroll delta {:.1f}", 
-              mouseDelta.x, mouseDelta.y, scrollDelta);
+    bool changed = false;
     
-    // Вращение с правой кнопкой мыши
     if (Input::isMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT)) {
         if (!m_isRotating) {
             m_isRotating = true;
             Input::setMouseCursorEnabled(false);
-            LOG_DEBUG("Started orbit rotation");
         }
         
-        // Применяем вращение
         if (mouseDelta.lengthSq() > 0) {
             m_orbitYaw += mouseDelta.x * m_mouseSensitivity;
             m_orbitPitch -= mouseDelta.y * m_mouseSensitivity;
-            
-            // Ограничиваем наклон для избежания переворота камеры
             m_orbitPitch = std::clamp(m_orbitPitch, -89.0f, 89.0f);
-            LOG_DEBUG("Rotating: yaw={:.1f}, pitch={:.1f}", m_orbitYaw, m_orbitPitch);
+            changed = true;
         }
     } else if (m_isRotating) {
         m_isRotating = false;
         Input::setMouseCursorEnabled(true);
-        LOG_DEBUG("Stopped orbit rotation");
     }
     
-    // Панорамирование с средней кнопкой мыши или Alt+ЛКМ
     bool altPressed = Input::isKeyHeld(GLFW_KEY_LEFT_ALT);
     bool leftMousePressed = Input::isMouseButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
     bool middleMousePressed = Input::isMouseButtonPressed(GLFW_MOUSE_BUTTON_MIDDLE);
@@ -109,36 +101,30 @@ void EditorCamera::updateOrbitCamera(float dt) {
     if ((altPressed && leftMousePressed) || middleMousePressed) {
         if (!m_isPanning) {
             m_isPanning = true;
-            LOG_DEBUG("Started panning");
         }
         
-        // Смещение вдоль осей right и up камеры
         if (mouseDelta.lengthSq() > 0) {
             Vec3 right = m_camera.getRight();
             Vec3 up = m_camera.getUp();
-            
-            // Масштабируем скорость панорамирования с расстоянием для более естественного поведения
             float panSpeed = m_orbitDistance * 0.002f;
             Vec3 panDelta = right * (-mouseDelta.x * panSpeed) + up * (mouseDelta.y * panSpeed);
             m_orbitTarget += panDelta;
-            LOG_DEBUG("Panning: delta=[{:.2f}, {:.2f}, {:.2f}]", panDelta.x, panDelta.y, panDelta.z);
+            changed = true;
         }
     } else {
         m_isPanning = false;
     }
     
-    // Масштабирование с колесом мыши
     if (scrollDelta != 0.0f) {
-        // Логарифмическое масштабирование для лучшего контроля
         float zoomFactor = 0.1f * m_orbitDistance;
-        float oldDistance = m_orbitDistance;
         m_orbitDistance -= scrollDelta * m_zoomSpeed * zoomFactor;
         m_orbitDistance = std::max(0.1f, m_orbitDistance);
-        LOG_DEBUG("Zooming: {:.1f} -> {:.1f} (delta={:.1f})", oldDistance, m_orbitDistance, scrollDelta);
+        changed = true;
     }
     
-    // Обновляем позицию камеры на основе орбитальных значений
-    updateOrbitCameraPosition();
+    if (changed) {
+        updateOrbitCameraPosition();
+    }
 }
 
 void EditorCamera::updateFlyCamera(float dt) {

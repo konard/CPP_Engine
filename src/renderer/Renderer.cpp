@@ -7,9 +7,7 @@
 #include "utils/ResourceManager.h"
 
 #include <glad/glad.h>
-#include <GLFW/glfw3.h>
 #include <vector>
-#include <sstream>
 
 Renderer::Renderer() {
     glEnable(GL_DEPTH_TEST);
@@ -19,9 +17,14 @@ Renderer::Renderer() {
     
     createQuad();
     createGrid();
+    createAccumulationTextures();
+    createDisplayTexture();
     
     m_pathTracerShader = ResourceManager::instance().loadShader(
         "pathtracer", "shaders/pathtracer.vert", "shaders/pathtracer.frag");
+    
+    m_accumulationShader = ResourceManager::instance().loadShader(
+        "accumulation", "shaders/accumulation.vert", "shaders/accumulation.frag");
     
     m_wireframeShader = ResourceManager::instance().loadShader(
         "wireframe", "shaders/wireframe.vert", "shaders/wireframe.frag");
@@ -29,7 +32,7 @@ Renderer::Renderer() {
     m_gridShader = ResourceManager::instance().loadShader(
         "grid", "shaders/grid.vert", "shaders/grid.frag");
     
-    LOG_INFO("Renderer initialized");
+    LOG_INFO("Renderer initialized (Progressive Path Tracing)");
 }
 
 Renderer::~Renderer() {
@@ -42,72 +45,99 @@ Renderer::~Renderer() {
         glDeleteBuffers(1, &m_gridVBO);
         glDeleteBuffers(1, &m_gridIBO);
     }
+    if (m_accumTexture) {
+        glDeleteTextures(1, &m_accumTexture);
+    }
+    if (m_accumFramebuffer) {
+        glDeleteFramebuffers(1, &m_accumFramebuffer);
+    }
+    if (m_displayTexture) {
+        glDeleteTextures(1, &m_displayTexture);
+    }
+    if (m_displayFramebuffer) {
+        glDeleteFramebuffers(1, &m_displayFramebuffer);
+    }
 }
 
-void Renderer::createQuad() {
-    float vertices[] = {
-        -1.0f, -1.0f, 0.0f, 0.0f,
-         1.0f, -1.0f, 1.0f, 0.0f,
-         1.0f,  1.0f, 1.0f, 1.0f,
-        -1.0f, -1.0f, 0.0f, 0.0f,
-         1.0f,  1.0f, 1.0f, 1.0f,
-        -1.0f,  1.0f, 0.0f, 1.0f
-    };
+void Renderer::createAccumulationTextures() {
+    int w = static_cast<int>(m_viewportSize.x);
+    int h = static_cast<int>(m_viewportSize.y);
     
-    glGenVertexArrays(1, &m_quadVAO);
-    glGenBuffers(1, &m_quadVBO);
+    // Accumulation texture (HDR, float)
+    glGenTextures(1, &m_accumTexture);
+    glBindTexture(GL_TEXTURE_2D, m_accumTexture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, w, h, 0, GL_RGBA, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
     
-    glBindVertexArray(m_quadVAO);
-    glBindBuffer(GL_ARRAY_BUFFER, m_quadVBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+    glGenFramebuffers(1, &m_accumFramebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_accumFramebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_accumTexture, 0);
     
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        LOG_ERROR("Accumulation framebuffer not complete!");
+    }
     
-    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
-    glEnableVertexAttribArray(1);
-    
-    glBindVertexArray(0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void Renderer::createGrid() {
-    const int gridSize = 100;
-    const float gridSpacing = 1.0f;
+void Renderer::createDisplayTexture() {
+    int w = static_cast<int>(m_viewportSize.x);
+    int h = static_cast<int>(m_viewportSize.y);
     
-    std::vector<float> gridVertices;
-    std::vector<unsigned int> gridIndices;
+    // Display texture (LDR, for ImGui)
+    glGenTextures(1, &m_displayTexture);
+    glBindTexture(GL_TEXTURE_2D, m_displayTexture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
     
-    // Generate grid lines
-    for (int i = -gridSize; i <= gridSize; ++i) {
-        float pos = i * gridSpacing;
-        
-        gridVertices.insert(gridVertices.end(), {pos, 0.0f, -gridSize * gridSpacing});
-        gridVertices.insert(gridVertices.end(), {pos, 0.0f, gridSize * gridSpacing});
-        
-        gridVertices.insert(gridVertices.end(), {-gridSize * gridSpacing, 0.0f, pos});
-        gridVertices.insert(gridVertices.end(), {gridSize * gridSpacing, 0.0f, pos});
+    glGenFramebuffers(1, &m_displayFramebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_displayFramebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_displayTexture, 0);
+    
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        LOG_ERROR("Display framebuffer not complete!");
     }
     
-    for (unsigned int i = 0; i < gridVertices.size() / 3; ++i) {
-        gridIndices.push_back(i);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+
+void Renderer::setViewportSize(int width, int height) {
+    if (width == static_cast<int>(m_viewportSize.x) && 
+        height == static_cast<int>(m_viewportSize.y)) return;
+    
+    m_viewportSize = Vec2{static_cast<float>(width), static_cast<float>(height)};
+    
+    // Recreate textures
+    if (m_accumTexture) {
+        glDeleteTextures(1, &m_accumTexture);
+    }
+    if (m_accumFramebuffer) {
+        glDeleteFramebuffers(1, &m_accumFramebuffer);
+    }
+    if (m_displayTexture) {
+        glDeleteTextures(1, &m_displayTexture);
+    }
+    if (m_displayFramebuffer) {
+        glDeleteFramebuffers(1, &m_displayFramebuffer);
     }
     
-    glGenVertexArrays(1, &m_gridVAO);
-    glGenBuffers(1, &m_gridVBO);
-    glGenBuffers(1, &m_gridIBO);
-    
-    glBindVertexArray(m_gridVAO);
-    
-    glBindBuffer(GL_ARRAY_BUFFER, m_gridVBO);
-    glBufferData(GL_ARRAY_BUFFER, gridVertices.size() * sizeof(float), gridVertices.data(), GL_STATIC_DRAW);
-    
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_gridIBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, gridIndices.size() * sizeof(unsigned int), gridIndices.data(), GL_STATIC_DRAW);
-    
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(0);
-    
-    glBindVertexArray(0);
+    createAccumulationTextures();
+    createDisplayTexture();
+    resetAccumulation();
+}
+
+void Renderer::resetAccumulation() {
+    m_accumulatedSamples = 0;
+    m_needsReset = true;
 }
 
 void Renderer::clear() {
@@ -117,41 +147,42 @@ void Renderer::clear() {
 }
 
 void Renderer::render(const Scene& scene, const Camera& camera) {
-    if (!m_pathTracerShader->isValid()) {
-        return;
-    }
-
     if (!m_pathTracerShader || !m_pathTracerShader->isValid()) {
-        LOG_WARN("Path tracer shader not loaded, skipping render");
         return;
     }
     
-    if (m_gridShader && m_gridShader->isValid()) {
-        renderGrid(camera);
+    // Detect changes
+    if (camera.hasChanged() || scene.hasChanged()) {
+        resetAccumulation();
+        const_cast<Camera&>(camera).clearChanged();
+        const_cast<Scene&>(scene).clearChanged();
     }
     
-    renderGrid(camera);
+    if (m_needsReset) {
+        glBindFramebuffer(GL_FRAMEBUFFER, m_accumFramebuffer);
+        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        m_needsReset = false;
+    }
     
-    Vec2 viewportSize = m_viewportSize;
+    // === STEP 1: Accumulate new samples ===
+    glBindFramebuffer(GL_FRAMEBUFFER, m_accumFramebuffer);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE); // Additive
     
     m_pathTracerShader->use();
     
-    Vec3 pos = camera.getPosition();
-    Vec3 dir = camera.getDirection();
-    Vec3 up = camera.getUp();
-    Vec3 right = camera.getRight();
-
-    m_pathTracerShader->setVec3("u_cameraPos", pos);
-    m_pathTracerShader->setVec3("u_cameraDir", dir);
-    m_pathTracerShader->setVec3("u_cameraUp", up);
-    m_pathTracerShader->setVec3("u_cameraRight", right);
+    m_pathTracerShader->setVec3("u_cameraPos", camera.getPosition());
+    m_pathTracerShader->setVec3("u_cameraDir", camera.getDirection());
+    m_pathTracerShader->setVec3("u_cameraUp", camera.getUp());
+    m_pathTracerShader->setVec3("u_cameraRight", camera.getRight());
     m_pathTracerShader->setFloat("u_fov", camera.getFov());
-    
-    m_pathTracerShader->setVec2("u_resolution", viewportSize); 
+    m_pathTracerShader->setVec2("u_resolution", m_viewportSize);
     m_pathTracerShader->setFloat("u_time", Time::getTime());
-    
     m_pathTracerShader->setInt("u_maxBounces", m_maxBounces);
     m_pathTracerShader->setInt("u_samplesPerPixel", m_samplesPerPixel);
+    m_pathTracerShader->setInt("u_frameIndex", m_accumulatedSamples);
     
     updateSceneDataForShader(scene);
     
@@ -160,8 +191,39 @@ void Renderer::render(const Scene& scene, const Camera& camera) {
     glBindVertexArray(0);
     
     m_pathTracerShader->unuse();
-    m_drawCalls++;
+    glDisable(GL_BLEND);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
     
+    m_accumulatedSamples += m_samplesPerPixel;
+    
+    // === STEP 2: Tone map to display ===
+    glBindFramebuffer(GL_FRAMEBUFFER, m_displayFramebuffer);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    
+    if (m_accumulationShader && m_accumulationShader->isValid()) {
+        m_accumulationShader->use();
+        m_accumulationShader->setInt("u_accumTexture", 0);
+        m_accumulationShader->setInt("u_sampleCount", m_accumulatedSamples);
+        
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, m_accumTexture);
+        
+        glBindVertexArray(m_quadVAO);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glBindVertexArray(0);
+        
+        m_accumulationShader->unuse();
+    }
+    
+    // === STEP 3: Render grid overlay ===
+    if (m_gridShader && m_gridShader->isValid()) {
+        renderGrid(camera);
+    }
+    
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    
+    m_drawCalls++;
     updateStats();
 }
 
@@ -170,14 +232,11 @@ void Renderer::updateSceneDataForShader(const Scene& scene) {
     m_planeData.clear();
     m_cubeData.clear();
     
-    size_t sphereCount = 0;
-    size_t planeCount = 0;
-    size_t cubeCount = 0;
+    size_t sphereCount = 0, planeCount = 0, cubeCount = 0;
     
     const auto& objects = scene.getObjects();
     for (const auto& obj : objects) {
         if (!obj->isVisible()) continue;
-        
         switch (obj->getType()) {
             case ObjectType::Sphere: sphereCount++; break;
             case ObjectType::Plane: planeCount++; break;
@@ -190,9 +249,7 @@ void Renderer::updateSceneDataForShader(const Scene& scene) {
     m_planeData.resize(planeCount);
     m_cubeData.resize(cubeCount);
     
-    size_t sphereIdx = 0;
-    size_t planeIdx = 0;
-    size_t cubeIdx = 0;
+    size_t sphereIdx = 0, planeIdx = 0, cubeIdx = 0;
     
     for (const auto& obj : objects) {
         if (!obj->isVisible()) continue;
@@ -202,64 +259,54 @@ void Renderer::updateSceneDataForShader(const Scene& scene) {
         
         switch (obj->getType()) {
             case ObjectType::Sphere:
-                if (sphereIdx < m_sphereData.size()) {
-                    m_sphereData[sphereIdx++] = data;
-                }
+                if (sphereIdx < m_sphereData.size()) m_sphereData[sphereIdx++] = data;
                 break;
             case ObjectType::Plane:
-                if (planeIdx < m_planeData.size()) {
-                    m_planeData[planeIdx++] = data;
-                }
+                if (planeIdx < m_planeData.size()) m_planeData[planeIdx++] = data;
                 break;
             case ObjectType::Cube:
-                if (cubeIdx < m_cubeData.size()) {
-                    m_cubeData[cubeIdx++] = data;
-                }
+                if (cubeIdx < m_cubeData.size()) m_cubeData[cubeIdx++] = data;
                 break;
-            default:
-                break;
+            default: break;
         }
     }
     
     for (size_t i = 0; i < m_sphereData.size(); i++) {
-        const auto& sphere = m_sphereData[i];
+        const auto& s = m_sphereData[i];
         std::string base = "u_spheres[" + std::to_string(i) + "]";
-        
-        m_pathTracerShader->setVec3(base + ".center", sphere.position);
-        m_pathTracerShader->setFloat(base + ".radius", sphere.scale.x);
-        m_pathTracerShader->setVec3(base + ".color", sphere.color);
-        m_pathTracerShader->setInt(base + ".materialType", sphere.materialType);
-        m_pathTracerShader->setFloat(base + ".roughness", sphere.roughness);
-        m_pathTracerShader->setFloat(base + ".ior", sphere.ior);
-        m_pathTracerShader->setFloat(base + ".metalness", sphere.metalness);
-        m_pathTracerShader->setVec3(base + ".emission", sphere.emission);
+        m_pathTracerShader->setVec3(base + ".center", s.position);
+        m_pathTracerShader->setFloat(base + ".radius", s.scale.x);
+        m_pathTracerShader->setVec3(base + ".color", s.color);
+        m_pathTracerShader->setInt(base + ".materialType", s.materialType);
+        m_pathTracerShader->setFloat(base + ".roughness", s.roughness);
+        m_pathTracerShader->setFloat(base + ".ior", s.ior);
+        m_pathTracerShader->setFloat(base + ".metalness", s.metalness);
+        m_pathTracerShader->setVec3(base + ".emission", s.emission);
     }
     
     for (size_t i = 0; i < m_planeData.size(); i++) {
-        const auto& plane = m_planeData[i];
+        const auto& p = m_planeData[i];
         std::string base = "u_planes[" + std::to_string(i) + "]";
-        
-        m_pathTracerShader->setVec3(base + ".point", plane.position);
-        m_pathTracerShader->setVec3(base + ".normal", plane.normal);
-        m_pathTracerShader->setVec3(base + ".color", plane.color);
-        m_pathTracerShader->setInt(base + ".materialType", plane.materialType);
-        m_pathTracerShader->setFloat(base + ".roughness", plane.roughness);
-        m_pathTracerShader->setFloat(base + ".metalness", plane.metalness);
-        m_pathTracerShader->setVec3(base + ".emission", plane.emission);
+        m_pathTracerShader->setVec3(base + ".point", p.position);
+        m_pathTracerShader->setVec3(base + ".normal", p.normal);
+        m_pathTracerShader->setVec3(base + ".color", p.color);
+        m_pathTracerShader->setInt(base + ".materialType", p.materialType);
+        m_pathTracerShader->setFloat(base + ".roughness", p.roughness);
+        m_pathTracerShader->setFloat(base + ".metalness", p.metalness);
+        m_pathTracerShader->setVec3(base + ".emission", p.emission);
     }
     
     for (size_t i = 0; i < m_cubeData.size(); i++) {
-        const auto& cube = m_cubeData[i];
+        const auto& c = m_cubeData[i];
         std::string base = "u_cubes[" + std::to_string(i) + "]";
-        
-        m_pathTracerShader->setVec3(base + ".center", cube.position);
-        m_pathTracerShader->setVec3(base + ".size", cube.scale);
-        m_pathTracerShader->setVec3(base + ".color", cube.color);
-        m_pathTracerShader->setInt(base + ".materialType", cube.materialType);
-        m_pathTracerShader->setFloat(base + ".roughness", cube.roughness);
-        m_pathTracerShader->setFloat(base + ".ior", cube.ior);
-        m_pathTracerShader->setFloat(base + ".metalness", cube.metalness);
-        m_pathTracerShader->setVec3(base + ".emission", cube.emission);
+        m_pathTracerShader->setVec3(base + ".center", c.position);
+        m_pathTracerShader->setVec3(base + ".size", c.scale);
+        m_pathTracerShader->setVec3(base + ".color", c.color);
+        m_pathTracerShader->setInt(base + ".materialType", c.materialType);
+        m_pathTracerShader->setFloat(base + ".roughness", c.roughness);
+        m_pathTracerShader->setFloat(base + ".ior", c.ior);
+        m_pathTracerShader->setFloat(base + ".metalness", c.metalness);
+        m_pathTracerShader->setVec3(base + ".emission", c.emission);
     }
     
     m_pathTracerShader->setInt("u_numSpheres", static_cast<int>(m_sphereData.size()));
@@ -289,11 +336,81 @@ void Renderer::renderGrid(const Camera& camera) {
     glBindVertexArray(0);
     
     m_gridShader->unuse();
-    
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
     
     m_drawCalls++;
+}
+
+void Renderer::createQuad() {
+    float vertices[] = {
+        -1.0f, -1.0f, 0.0f, 0.0f,
+         1.0f, -1.0f, 1.0f, 0.0f,
+         1.0f,  1.0f, 1.0f, 1.0f,
+        -1.0f, -1.0f, 0.0f, 0.0f,
+         1.0f,  1.0f, 1.0f, 1.0f,
+        -1.0f,  1.0f, 0.0f, 1.0f
+    };
+    
+    glGenVertexArrays(1, &m_quadVAO);
+    glGenBuffers(1, &m_quadVBO);
+    glBindVertexArray(m_quadVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, m_quadVBO);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+    
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
+    glEnableVertexAttribArray(1);
+    
+    glBindVertexArray(0);
+}
+
+void Renderer::createGrid() {
+    const int gridSize = 100;
+    const float gridSpacing = 1.0f;
+    
+    std::vector<float> gridVertices;
+    std::vector<unsigned int> gridIndices;
+    
+    for (int i = -gridSize; i <= gridSize; ++i) {
+        float pos = i * gridSpacing;
+        gridVertices.insert(gridVertices.end(), {pos, 0.0f, -gridSize * gridSpacing});
+        gridVertices.insert(gridVertices.end(), {pos, 0.0f, gridSize * gridSpacing});
+        gridVertices.insert(gridVertices.end(), {-gridSize * gridSpacing, 0.0f, pos});
+        gridVertices.insert(gridVertices.end(), {gridSize * gridSpacing, 0.0f, pos});
+    }
+    
+    for (unsigned int i = 0; i < gridVertices.size() / 3; ++i) {
+        gridIndices.push_back(i);
+    }
+    
+    glGenVertexArrays(1, &m_gridVAO);
+    glGenBuffers(1, &m_gridVBO);
+    glGenBuffers(1, &m_gridIBO);
+    
+    glBindVertexArray(m_gridVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, m_gridVBO);
+    glBufferData(GL_ARRAY_BUFFER, gridVertices.size() * sizeof(float), gridVertices.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_gridIBO);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, gridIndices.size() * sizeof(unsigned int), gridIndices.data(), GL_STATIC_DRAW);
+    
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
+    glBindVertexArray(0);
+}
+
+void Renderer::reloadShaders() {
+    LOG_INFO("Reloading shaders...");
+    auto& rm = ResourceManager::instance();
+    rm.clearShaders();
+    
+    m_pathTracerShader = rm.loadShader("pathtracer", "shaders/pathtracer.vert", "shaders/pathtracer.frag");
+    m_accumulationShader = rm.loadShader("accumulation", "shaders/accumulation.vert", "shaders/accumulation.frag");
+    m_wireframeShader = rm.loadShader("wireframe", "shaders/wireframe.vert", "shaders/wireframe.frag");
+    m_gridShader = rm.loadShader("grid", "shaders/grid.vert", "shaders/grid.frag");
+    
+    resetAccumulation();
 }
 
 void Renderer::renderSelectionOutline(const Object& object, const Camera& camera) {
@@ -485,32 +602,4 @@ void Renderer::renderPlaneWireframe() {
 
 void Renderer::updateStats() {
     m_fps = Time::getFPS();
-}
-
-void Renderer::reloadShaders() {
-    LOG_INFO("Reloading shaders...");
-    
-    auto& rm = ResourceManager::instance();
-    rm.clearShaders();
-    
-    m_pathTracerShader = rm.loadShader("pathtracer", "shaders/pathtracer.vert", "shaders/pathtracer.frag");
-    if (m_pathTracerShader && m_pathTracerShader->isValid()) {
-        LOG_INFO("Path tracer shader reloaded successfully");
-    } else {
-        LOG_ERROR("Failed to reload path tracer shader");
-    }
-    
-    m_wireframeShader = rm.loadShader("wireframe", "shaders/wireframe.vert", "shaders/wireframe.frag");
-    if (m_wireframeShader && m_wireframeShader->isValid()) {
-        LOG_INFO("Wireframe shader reloaded successfully");
-    } else {
-        LOG_WARN("Failed to reload wireframe shader");
-    }
-    
-    m_gridShader = rm.loadShader("grid", "shaders/grid.vert", "shaders/grid.frag");
-    if (m_gridShader && m_gridShader->isValid()) {
-        LOG_INFO("Grid shader reloaded successfully");
-    } else {
-        LOG_WARN("Failed to reload grid shader");
-    }
 }

@@ -4,14 +4,14 @@
 #include "TransformGizmo.h"
 #include "core/Window.h"
 #include "core/Logger.h"
-#include "core/Input.h"  // Add Input class include
+#include "core/Input.h"  
 #include "renderer/Renderer.h"
 #include "scene/Scene.h"
 #include "scene/Camera.h"
 #include "gui/GUI.h"
 #include "utils/Random.h"
 
-#include <GLFW/glfw3.h>  // Add GLFW definitions for key codes
+#include <GLFW/glfw3.h>  
 
 Editor::Editor(Window& window, Renderer& renderer, Scene& scene, Camera& camera)
     : m_window(window), m_renderer(renderer), m_scene(scene), m_camera(camera) {
