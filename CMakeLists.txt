@@ -87,13 +87,14 @@ set(MODULE_SOURCES
     src/modules/CoreModule.cpp
     src/modules/RenderingModule.cpp
     src/modules/SceneModule.cpp
+    src/modules/CameraModule.cpp
     src/modules/EditorModule.cpp
 )
 
 # Math
 file(GLOB MATH_SOURCES "src/math/*.cpp")
 
-# Renderer (keep existing renderer files, exclude new ones)
+# Renderer
 file(GLOB RENDERER_SOURCES "src/renderer/*.cpp")
 list(FILTER RENDERER_SOURCES EXCLUDE REGEX ".*PathTracer.*")
 list(FILTER RENDERER_SOURCES EXCLUDE REGEX ".*RenderPipeline.*")
@@ -153,4 +154,4 @@ endif()
 
 message(STATUS "=== MiniGPU Modular Build ===")
 message(STATUS "Module system: ENABLED")
-message(STATUS "Modules: ${MODULE_SOURCES}")
+message(STATUS "Core modules: ${MODULE_SOURCES}")

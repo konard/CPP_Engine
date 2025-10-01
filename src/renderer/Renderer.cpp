@@ -169,19 +169,23 @@ void Renderer::render(const Scene& scene, const MiniGPU::CameraBase& camera) {
         return;
     }
     
-    // Detect changes → reset accumulation
+    float aspect = m_viewportSize.x / m_viewportSize.y;
+    const_cast<MiniGPU::CameraBase&>(camera).settings().aspect_ratio = aspect;
+    
     if (camera.has_changed() || scene.hasChanged()) {
         resetAccumulation();
         const_cast<MiniGPU::CameraBase&>(camera).clear_changed();
         const_cast<Scene&>(scene).clearChanged();
     }
     
-    // === STEP 1: Render new path traced frame ===
     glBindFramebuffer(GL_FRAMEBUFFER, m_pathTracerFBO);
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     
     m_pathTracerShader->use();
+    
+    const_cast<MiniGPU::CameraBase&>(camera).settings().aspect_ratio = 
+        m_viewportSize.x / m_viewportSize.y;
     
     // Camera uniforms
     m_pathTracerShader->setVec3("u_cameraPos", camera.get_position());
@@ -208,11 +212,9 @@ void Renderer::render(const Scene& scene, const MiniGPU::CameraBase& camera) {
     m_pathTracerShader->unuse();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     
-    // === STEP 2: Accumulate frame ===
     m_accumulator->accumulate(m_pathTracerTexture);
     m_accumulator->increment_samples(m_samplesPerPixel);
     
-    // === STEP 3: Tone map and display ===
     glBindFramebuffer(GL_FRAMEBUFFER, m_displayFramebuffer);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -234,7 +236,6 @@ void Renderer::render(const Scene& scene, const MiniGPU::CameraBase& camera) {
         m_displayShader->unuse();
     }
     
-    // === STEP 4: Render grid overlay ===
     if (m_gridShader && m_gridShader->isValid()) {
         renderGrid(camera);
     }

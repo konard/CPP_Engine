@@ -4,8 +4,11 @@
 #include "math/Mat4.h"
 
 class Object;
-class Camera;
 class Renderer;
+
+namespace MiniGPU {
+    class CameraBase;
+}
 
 enum class GizmoMode {
     Translate,
@@ -23,8 +26,8 @@ public:
     TransformGizmo();
     ~TransformGizmo() = default;
     
-    void TransformGizmo::update(Object& object, MiniGPU::CameraBase& camera)
-    void TransformGizmo::render(Renderer& renderer, MiniGPU::CameraBase& camera)
+    void update(Object& object, MiniGPU::CameraBase& camera);
+    void render(Renderer& renderer, MiniGPU::CameraBase& camera);
     
     // Mode and space
     void setMode(GizmoMode mode) { m_mode = mode; }
@@ -45,8 +48,8 @@ public:
     bool isHovered() const { return m_isHovered; }
 
 private:
-    void handleGizmoInteraction(Object& object, Camera& camera);
-    void updateGizmoMatrices(const Object& object, const Camera& camera);
+    void handleGizmoInteraction(Object& object, MiniGPU::CameraBase& camera);
+    void updateGizmoMatrices(const Object& object, const MiniGPU::CameraBase& camera);
     
     Vec3 snapVector(const Vec3& value) const;
     float snapFloat(float value) const;

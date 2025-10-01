@@ -94,21 +94,17 @@ void Application::main_loop() {
     float delta_time = current_time - m_last_frame_time;
     m_last_frame_time = current_time;
     
-    // Poll events
     if (m_core) {
         m_core->poll_events();
     }
     
-    // Update file watcher
     if (m_file_watcher) {
         m_file_watcher->update();
     }
     
-    // Update all modules (including camera)
     auto& mgr = MiniGPU::ModuleManager::instance();
     mgr.update_all(delta_time);
-    
-    // Render scene with active camera
+
     if (m_rendering && m_scene_module && m_camera_module) {
         auto* renderer = m_rendering->renderer();
         auto* scene = m_scene_module->scene();
@@ -117,23 +113,20 @@ void Application::main_loop() {
         if (renderer && scene && camera) {
             m_rendering->clear();
             
-            // Set camera aspect ratio before rendering
             Window* window = m_core->window();
             if (window) {
-                camera->settings().aspect_ratio = window->getAspectRatio();
+                Vec2 viewport_size = renderer->getViewportSize();
+                camera->settings().aspect_ratio = viewport_size.x / viewport_size.y;
             }
             
-            // Render using camera
             m_rendering->render(*scene, *camera);
         }
     }
     
-    // Render editor GUI
     if (m_editor && m_editor->is_initialized()) {
         m_editor->render();
     }
     
-    // Swap buffers
     if (m_core) {
         m_core->swap_buffers();
     }

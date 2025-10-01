@@ -378,8 +378,9 @@ vec3 pathTrace(Ray ray) {
 }
 
 void main() {
+    // ИСПРАВЛЕНИЕ: Правильное вычисление UV с учетом aspect ratio
     vec2 uv = (gl_FragCoord.xy / u_resolution) * 2.0 - 1.0;
-    uv.x *= u_resolution.x / u_resolution.y;
+    uv.x *= u_resolution.x / u_resolution.y;  // ← ЭТО КЛЮЧЕВОЕ
     
     g_seed = uint(gl_FragCoord.x) * uint(1973) + 
              uint(gl_FragCoord.y) * uint(9277) + 
@@ -394,6 +395,7 @@ void main() {
         vec2 jitter = (vec2(stratumX, stratumY) - 0.5) / u_resolution;
         vec2 pixelUV = uv + jitter;
         
+        // ИСПРАВЛЕНИЕ: Правильное вычисление направления луча
         float tanHalfFov = tan(radians(u_fov * 0.5));
         vec3 rayDir = normalize(
             pixelUV.x * tanHalfFov * u_cameraRight +

@@ -10,16 +10,16 @@
 TransformGizmo::TransformGizmo() {
 }
 
-void TransformGizmo::update(Object& object, Camera& camera) {
+void TransformGizmo::update(Object& object, MiniGPU::CameraBase& camera) {
     updateGizmoMatrices(object, camera);
     handleGizmoInteraction(object, camera);
 }
 
-void TransformGizmo::render(Renderer& renderer, Camera& camera) {
-    // ImGuizmo be rendered in GUI system
+void TransformGizmo::render(Renderer& renderer, MiniGPU::CameraBase& camera) {
+    // ImGuizmo will be rendered in GUI system
 }
 
-void TransformGizmo::handleGizmoInteraction(Object& object, Camera& camera) {
+void TransformGizmo::handleGizmoInteraction(Object& object, MiniGPU::CameraBase& camera) {
     ImGuiIO& io = ImGui::GetIO();
     
     ImGuizmo::SetOrthographic(false);
@@ -31,8 +31,8 @@ void TransformGizmo::handleGizmoInteraction(Object& object, Camera& camera) {
     ImGuizmo::SetRect(windowPos.x, windowPos.y, windowSize.x, windowSize.y);
     
     // Get matrices
-    Mat4 view = camera.getViewMatrix();
-    Mat4 proj = camera.getProjectionMatrix(windowSize.x / windowSize.y);
+    Mat4 view = camera.get_view_matrix();
+    Mat4 proj = camera.get_projection_matrix();
     
     // Object transform matrix
     Transform& transform = object.getTransform();
@@ -89,11 +89,11 @@ void TransformGizmo::handleGizmoInteraction(Object& object, Camera& camera) {
     m_isHovered = ImGuizmo::IsOver();
 }
 
-void TransformGizmo::updateGizmoMatrices(const Object& object, const Camera& camera) {
+void TransformGizmo::updateGizmoMatrices(const Object& object, const MiniGPU::CameraBase& camera) {
     const Transform& transform = object.getTransform();
     m_gizmoPosition = transform.position;
     
-    float distance = (camera.getPosition() - m_gizmoPosition).length();
+    float distance = (camera.get_position() - m_gizmoPosition).length();
     m_gizmoSize = distance * 0.1f; // Scale with distance
     
     m_gizmoMatrix = Mat4::translate(m_gizmoPosition) * Mat4::scale(Vec3{m_gizmoSize});

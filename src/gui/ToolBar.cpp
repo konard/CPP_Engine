@@ -10,7 +10,7 @@
 ToolBar::ToolBar(Editor& editor) : m_editor(editor) {
 }
 
-void ToolBar::show(Scene& scene, Camera& camera, Renderer& renderer) {
+void ToolBar::show(Scene& scene, MiniGPU::CameraBase& camera, Renderer& renderer) {
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse;
     
     if (ImGui::Begin("ToolBar", nullptr, flags)) {
@@ -32,7 +32,6 @@ void ToolBar::show(Scene& scene, Camera& camera, Renderer& renderer) {
 void ToolBar::showTransformTools() {
     TransformGizmo& gizmo = m_editor.getGizmo();
     
-    // Transform mode buttons
     bool isTranslate = (gizmo.getMode() == GizmoMode::Translate);
     bool isRotate = (gizmo.getMode() == GizmoMode::Rotate);
     bool isScale = (gizmo.getMode() == GizmoMode::Scale);
@@ -66,7 +65,6 @@ void ToolBar::showTransformTools() {
             IM_COL32(255, 165, 0, 255), 0.0f, 0, 2.0f);
     }
     
-    // Space toggle
     ImGui::SameLine();
     bool isWorld = (gizmo.getSpace() == GizmoSpace::World);
     const char* spaceText = isWorld ? "World" : "Local";
@@ -74,7 +72,6 @@ void ToolBar::showTransformTools() {
         gizmo.setSpace(isWorld ? GizmoSpace::Local : GizmoSpace::World);
     }
     
-    // Snap toggle
     ImGui::SameLine();
     bool snapEnabled = gizmo.isSnapEnabled();
     if (ImGui::Checkbox("Snap", &snapEnabled)) {
@@ -92,7 +89,6 @@ void ToolBar::showTransformTools() {
 }
 
 void ToolBar::showRenderSettings(Renderer& renderer) {
-    // Samples per pixel
     int spp = renderer.getSamplesPerPixel();
     ImGui::SetNextItemWidth(80);
     if (ImGui::DragInt("SPP", &spp, 1, 1, 64)) {
@@ -101,14 +97,12 @@ void ToolBar::showRenderSettings(Renderer& renderer) {
     
     ImGui::SameLine();
     
-    // Max bounces
     int bounces = renderer.getMaxBounces();
     ImGui::SetNextItemWidth(80);
     if (ImGui::DragInt("Bounces", &bounces, 1, 1, 16)) {
         renderer.setMaxBounces(bounces);
     }
     
-    // Quick presets
     ImGui::SameLine();
     if (ImGui::Button("Fast")) {
         renderer.setSamplesPerPixel(4);
@@ -131,17 +125,16 @@ void ToolBar::showRenderSettings(Renderer& renderer) {
     }
 }
 
-void ToolBar::showCameraControls(Camera& camera) {
+void ToolBar::showCameraControls(MiniGPU::CameraBase& camera) {
     if (ImGui::Button("Reset Camera")) {
         camera.reset();
     }
     
     ImGui::SameLine();
     
-    // FOV control
-    float fov = camera.getFov();
+    float fov = camera.settings().fov;
     ImGui::SetNextItemWidth(80);
     if (ImGui::DragFloat("FOV", &fov, 1.0f, 10.0f, 120.0f, "%.0f°")) {
-        camera.setFov(fov);
+        camera.settings().fov = fov;
     }
 }

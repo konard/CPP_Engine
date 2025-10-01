@@ -9,9 +9,12 @@
 class Window;
 class Renderer;
 class Scene;
-class Camera;
 class Editor;
 class TransformGizmo;
+
+namespace MiniGPU {
+    class CameraBase;
+}
 
 // Forward declarations for ImGui docking branch
 namespace ImGui {
@@ -42,9 +45,9 @@ class LogWindow;
 enum class ObjectType;
 
 enum class LayoutConfig {
-    UnrealStyle,    // Similar to Unreal Engine
-    UnityStyle,     // Similar to Unity
-    Minimal         // Focus on viewport
+    UnrealStyle,
+    UnityStyle,
+    Minimal
 };
 
 class GUI {
@@ -52,14 +55,13 @@ public:
     GUI(Window& window, Editor& editor);
     ~GUI();
     
-    void update(Scene& scene, Camera& camera, Renderer& renderer);
+    void update(Scene& scene, MiniGPU::CameraBase& camera, Renderer& renderer);
     void render();
     void onWindowResize(int width, int height);
     
     bool isViewportFocused() const;
     bool isViewportHovered() const;
     
-    // Layout management
     void setLayout(LayoutConfig config);
 
 private:
@@ -70,16 +72,13 @@ private:
     void showAboutDialog();
     void setupUnrealStyle();
     
-    // Helper method to forward primitive creation to editor
     void createPrimitive(ObjectType type);
     
     Window& m_window;
     Editor& m_editor;
     
-    // Layout configuration
     LayoutConfig m_layoutConfig;
     
-    // UI components
     std::unique_ptr<Viewport> m_viewport;
     std::unique_ptr<SceneOutliner> m_sceneOutliner;
     std::unique_ptr<DetailsPanel> m_detailsPanel;
@@ -88,7 +87,6 @@ private:
     std::unique_ptr<StatusBar> m_statusBar;
     std::unique_ptr<LogWindow> m_logWindow;
     
-    // UI state
     bool m_showViewport = true;
     bool m_showOutliner = true;
     bool m_showDetails = true;

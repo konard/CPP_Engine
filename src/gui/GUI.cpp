@@ -9,13 +9,12 @@
 #include "core/Window.h"
 #include "core/Logger.h"  
 #include "editor/Editor.h"
-#include "editor/TransformGizmo.h" // Include TransformGizmo directly for access to enums
+#include "editor/TransformGizmo.h"
 #include "scene/Scene.h"
 #include "scene/CameraBase.h"
 #include "scene/Object.h"
 #include "renderer/Renderer.h"
 
-// ImGui includes
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
@@ -28,9 +27,6 @@ GUI::GUI(Window& window, Editor& editor) : m_window(window), m_editor(editor) {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
-    
-    // Load font - commented out until you have this asset
-    // io.Fonts->AddFontFromFileTTF("assets/fonts/Roboto-Regular.ttf", 16.0f);
     
     setupUnrealStyle();
     
@@ -45,7 +41,6 @@ GUI::GUI(Window& window, Editor& editor) : m_window(window), m_editor(editor) {
     m_statusBar = std::make_unique<StatusBar>();
     m_logWindow = std::make_unique<LogWindow>();
     
-    // Default layout
     m_layoutConfig = LayoutConfig::UnrealStyle;
     
     LOG_INFO("GUI initialized with Unreal-style layout");
@@ -63,35 +58,30 @@ void GUI::newFrame() {
     ImGui::NewFrame();
 }
 
-void GUI::update(Scene& scene, Camera& camera, Renderer& renderer) {
+void GUI::update(Scene& scene, MiniGPU::CameraBase& camera, Renderer& renderer) {
     newFrame();
     
     setupDockspace();
     showMenuBar();
     
-    // Toolbar is always at the top
     if (m_showToolBar) {
         m_toolBar->show(scene, camera, renderer);
     }
     
-    // Main panels
     if (m_showViewport) m_viewport->show(scene, camera, renderer);
     if (m_showOutliner) m_sceneOutliner->show(scene);
     if (m_showDetails) m_detailsPanel->show(scene);
     if (m_showContentBrowser) m_contentBrowser->show();
     if (m_showLogger) m_logWindow->show();
     
-    // Status bar is always at the bottom
     if (m_showStatusBar) {
         m_statusBar->show(renderer);
     }
     
-    // Demo window if enabled
     if (m_showDemo) {
         ImGui::ShowDemoWindow(&m_showDemo);
     }
     
-    // About modal dialog
     if (m_showAboutModal) {
         showAboutDialog();
     }
@@ -152,7 +142,6 @@ void GUI::setupDockspace() {
     if (io.ConfigFlags & ImGuiConfigFlags_DockingEnable) {
         ImGuiID dockspace_id = ImGui::GetID("MainDockSpace");
         
-        // First-time docking setup
         static bool first_time = true;
         if (first_time) {
             first_time = false;
@@ -160,7 +149,6 @@ void GUI::setupDockspace() {
             ImGui::DockBuilderAddNode(dockspace_id, ImGuiDockNodeFlags_DockSpace);
             ImGui::DockBuilderSetNodeSize(dockspace_id, io.DisplaySize);
             
-            // Create dock layout based on current config
             setupLayout(dockspace_id);
             
             ImGui::DockBuilderFinish(dockspace_id);
@@ -173,19 +161,16 @@ void GUI::setupDockspace() {
 }
 
 void GUI::setupLayout(ImGuiID dockspaceId) {
-    // Setup node IDs
     ImGuiID dock_main = dockspaceId;
     ImGuiID dock_left = 0, dock_right = 0, dock_bottom = 0, dock_bottom_right = 0;
     
     switch (m_layoutConfig) {
         case LayoutConfig::UnrealStyle: {
-            // Split the dockspace into sections
             ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Left, 0.2f, &dock_left, &dock_main);
             ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Right, 0.75f, &dock_main, &dock_right);
             ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Down, 0.25f, &dock_main, &dock_bottom);
             ImGui::DockBuilderSplitNode(dock_bottom, ImGuiDir_Right, 0.4f, &dock_bottom, &dock_bottom_right);
             
-            // Dock windows
             ImGui::DockBuilderDockWindow("Viewport", dock_right);
             ImGui::DockBuilderDockWindow("Scene Outliner", dock_left);
             ImGui::DockBuilderDockWindow("Details", dock_main);
@@ -195,12 +180,10 @@ void GUI::setupLayout(ImGuiID dockspaceId) {
         }
         
         case LayoutConfig::UnityStyle: {
-            // Split the dockspace into sections
             ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Right, 0.25f, &dock_right, &dock_main);
             ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Down, 0.25f, &dock_main, &dock_bottom);
             ImGui::DockBuilderSplitNode(dock_bottom, ImGuiDir_Right, 0.6f, &dock_bottom, &dock_bottom_right);
             
-            // Dock windows
             ImGui::DockBuilderDockWindow("Viewport", dock_main);
             ImGui::DockBuilderDockWindow("Scene Outliner", dock_main);
             ImGui::DockBuilderDockWindow("Details", dock_right);
@@ -210,12 +193,10 @@ void GUI::setupLayout(ImGuiID dockspaceId) {
         }
         
         case LayoutConfig::Minimal: {
-            // Split the dockspace into sections
             ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Down, 0.2f, &dock_bottom, &dock_main);
             ImGui::DockBuilderSplitNode(dock_bottom, ImGuiDir_Left, 0.33f, &dock_left, &dock_bottom);
             ImGui::DockBuilderSplitNode(dock_bottom, ImGuiDir_Left, 0.5f, &dock_main, &dock_right);
             
-            // Dock windows
             ImGui::DockBuilderDockWindow("Viewport", dock_main);
             ImGui::DockBuilderDockWindow("Scene Outliner", dock_left);
             ImGui::DockBuilderDockWindow("Details", dock_bottom);
@@ -229,7 +210,6 @@ void GUI::setupLayout(ImGuiID dockspaceId) {
 void GUI::setLayout(LayoutConfig config) {
     m_layoutConfig = config;
     
-    // Force re-initialization of docking layout
     ImGuiID dockspace_id = ImGui::GetID("MainDockSpace");
     ImGui::DockBuilderRemoveNode(dockspace_id);
     ImGui::DockBuilderAddNode(dockspace_id, ImGuiDockNodeFlags_DockSpace);
@@ -248,22 +228,16 @@ void GUI::showMenuBar() {
     if (ImGui::BeginMainMenuBar()) {
         if (ImGui::BeginMenu("File")) {
             if (ImGui::MenuItem("New Scene", "Ctrl+N")) {
-                // TODO: New scene
             }
             if (ImGui::MenuItem("Open Scene...", "Ctrl+O")) {
-                // TODO: Open scene
             }
             ImGui::Separator();
             if (ImGui::MenuItem("Save Scene", "Ctrl+S")) {
-                // TODO: Save scene
             }
             if (ImGui::MenuItem("Save Scene As...", "Ctrl+Shift+S")) {
-                // TODO: Save scene as
             }
             ImGui::Separator();
             if (ImGui::MenuItem("Exit", "Alt+F4")) {
-                // Instead of m_window.close() which doesn't exist,
-                // we set the window should close flag using GLFW
                 glfwSetWindowShouldClose(m_window.handle(), GLFW_TRUE);
             }
             ImGui::EndMenu();
@@ -271,24 +245,18 @@ void GUI::showMenuBar() {
         
         if (ImGui::BeginMenu("Edit")) {
             if (ImGui::MenuItem("Undo", "Ctrl+Z")) {
-                // TODO: Undo system
             }
             if (ImGui::MenuItem("Redo", "Ctrl+Y")) {
-                // TODO: Redo system
             }
             ImGui::Separator();
             if (ImGui::MenuItem("Delete Selection", "Delete")) {
-                // TODO: Delete selected objects
             }
             if (ImGui::MenuItem("Duplicate", "Ctrl+D")) {
-                // TODO: Duplicate selected objects
             }
             if (ImGui::MenuItem("Frame Selected", "F")) {
-                // TODO: Frame selected object
             }
             ImGui::Separator();
             if (ImGui::MenuItem("Project Settings...")) {
-                // TODO: Project settings
             }
             ImGui::EndMenu();
         }
@@ -327,16 +295,12 @@ void GUI::showMenuBar() {
             
             if (ImGui::BeginMenu("Camera")) {
                 if (ImGui::MenuItem("Top View", "Num7")) {
-                    // TODO: Set camera to top view
                 }
                 if (ImGui::MenuItem("Front View", "Num1")) {
-                    // TODO: Set camera to front view
                 }
                 if (ImGui::MenuItem("Side View", "Num3")) {
-                    // TODO: Set camera to side view
                 }
                 if (ImGui::MenuItem("Perspective", "Num5")) {
-                    // TODO: Toggle perspective/orthographic
                 }
                 ImGui::EndMenu();
             }
@@ -344,7 +308,6 @@ void GUI::showMenuBar() {
             ImGui::Separator();
             
             if (ImGui::MenuItem("ImGui Demo", nullptr, &m_showDemo)) {
-                // Toggle ImGui demo window
             }
             
             ImGui::EndMenu();
@@ -357,7 +320,6 @@ void GUI::showMenuBar() {
             
             ImGui::Separator();
             
-            // Transform tools
             bool isObjectMode = (m_editor.getMode() == EditorMode::Object);
             bool isEditMode = (m_editor.getMode() == EditorMode::Edit);
             bool isPlayMode = (m_editor.getMode() == EditorMode::Play);
@@ -374,7 +336,6 @@ void GUI::showMenuBar() {
             
             ImGui::Separator();
             
-            // Transform gizmo tools - using editor's gizmo rather than direct access
             TransformGizmo& gizmo = m_editor.getGizmo();
             
             bool isTranslate = (gizmo.getMode() == GizmoMode::Translate);
@@ -422,10 +383,8 @@ void GUI::showMenuBar() {
             
             if (ImGui::BeginMenu("Lights")) {
                 if (ImGui::MenuItem("Point Light")) {
-                    // TODO: Create point light
                 }
                 if (ImGui::MenuItem("Directional Light")) {
-                    // TODO: Create directional light
                 }
                 ImGui::EndMenu();
             }
@@ -440,7 +399,6 @@ void GUI::showMenuBar() {
             ImGui::EndMenu();
         }
         
-        // Mode switcher in the menubar (right-aligned)
         ImGui::PushStyleColor(ImGuiCol_Button, m_editor.getMode() == EditorMode::Object ? 
                              ImVec4{0.3f, 0.5f, 0.7f, 1.0f} : ImVec4{0.2f, 0.2f, 0.2f, 1.0f});
         ImVec2 windowSize = ImGui::GetWindowSize();
@@ -504,14 +462,12 @@ void GUI::showAboutDialog() {
 }
 
 void GUI::createPrimitive(ObjectType type) {
-    // Forward to the editor's creation logic
     m_editor.createPrimitive(type);
 }
 
 void GUI::setupUnrealStyle() {
     ImGuiStyle& style = ImGui::GetStyle();
     
-    // Unreal-inspired dark theme
     style.WindowPadding = ImVec2(8.0f, 8.0f);
     style.FramePadding = ImVec2(5.0f, 3.0f);
     style.ItemSpacing = ImVec2(6.0f, 6.0f);
@@ -521,7 +477,6 @@ void GUI::setupUnrealStyle() {
     style.ScrollbarSize = 14.0f;
     style.GrabMinSize = 10.0f;
     
-    // Rounding
     style.WindowRounding = 4.0f;
     style.ChildRounding = 4.0f;
     style.FrameRounding = 4.0f;
@@ -530,10 +485,8 @@ void GUI::setupUnrealStyle() {
     style.GrabRounding = 3.0f;
     style.TabRounding = 4.0f;
     
-    // Alignment
     style.WindowTitleAlign = ImVec2(0.5f, 0.5f);
     
-    // Colors
     ImVec4* colors = style.Colors;
     colors[ImGuiCol_Text]                   = ImVec4(0.90f, 0.90f, 0.90f, 1.00f);
     colors[ImGuiCol_TextDisabled]           = ImVec4(0.60f, 0.60f, 0.60f, 1.00f);

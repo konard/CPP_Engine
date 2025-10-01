@@ -13,12 +13,11 @@
 #include <GLFW/glfw3.h>
 
 Viewport::Viewport(Editor& editor) : m_editor(editor) {
-    // No framebuffer creation here
 }
 
 Viewport::~Viewport() = default;
 
-void Viewport::show(Scene& scene, Camera& camera, Renderer& renderer) {
+void Viewport::show(Scene& scene, MiniGPU::CameraBase& camera, Renderer& renderer) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     
     if (ImGui::Begin("Viewport")) {
@@ -27,14 +26,11 @@ void Viewport::show(Scene& scene, Camera& camera, Renderer& renderer) {
         
         ImVec2 viewportSize = ImGui::GetContentRegionAvail();
         if (viewportSize.x > 0 && viewportSize.y > 0) {
-            // Update viewport size if changed
             if (viewportSize.x != m_viewportSize.x || viewportSize.y != m_viewportSize.y) {
                 m_viewportSize = Vec2{viewportSize.x, viewportSize.y};
                 renderer.setViewportSize(static_cast<int>(viewportSize.x), static_cast<int>(viewportSize.y));
-                LOG_DEBUG("Viewport resized to {}x{}", viewportSize.x, viewportSize.y);
             }
             
-            // Get viewport position
             ImVec2 viewportPos = ImGui::GetCursorScreenPos();
             m_viewportPos = Vec2{viewportPos.x, viewportPos.y};
             
@@ -47,7 +43,7 @@ void Viewport::show(Scene& scene, Camera& camera, Renderer& renderer) {
             ImGui::Image(
                 reinterpret_cast<void*>(static_cast<intptr_t>(displayTexture)), 
                 ImVec2(m_viewportSize.x, m_viewportSize.y),
-                ImVec2(0, 1), ImVec2(1, 0) // Flip Y coordinate
+                ImVec2(0, 1), ImVec2(1, 0)
             );
             
             if (m_isFocused) {
@@ -63,7 +59,7 @@ void Viewport::onResize(int width, int height) {
     // Handled in show() method
 }
 
-void Viewport::handleInput(Scene& scene, Camera& camera) {
+void Viewport::handleInput(Scene& scene, MiniGPU::CameraBase& camera) {
     ImGuiIO& io = ImGui::GetIO();
     
     if (io.WantCaptureMouse) {
@@ -95,7 +91,7 @@ void Viewport::handleInput(Scene& scene, Camera& camera) {
     }
 }
 
-void Viewport::renderGizmos(Scene& scene, Camera& camera) {
+void Viewport::renderGizmos(Scene& scene, MiniGPU::CameraBase& camera) {
     ImGuizmo::SetOrthographic(false);
     ImGuizmo::SetDrawlist();
     ImGuizmo::SetRect(m_viewportPos.x, m_viewportPos.y, m_viewportSize.x, m_viewportSize.y);
