@@ -1,6 +1,6 @@
 #version 450 core
 
-in vec2 v_texCoord;
+in vec2 TexCoord;
 out vec4 FragColor;
 
 uniform sampler2D u_currentFrame;
@@ -54,16 +54,16 @@ vec3 clipAABB(vec3 color, vec3 boxMin, vec3 boxMax) {
 void main() {
     vec2 texelSize = 1.0 / u_resolution;
     
-    vec3 currentColor = texture(u_currentFrame, v_texCoord).rgb;
+    // ИСПРАВЛЕНО: используем TexCoord вместо v_texCoord
+    vec3 currentColor = texture(u_currentFrame, TexCoord).rgb;
     
-    vec2 motion = texture(u_motionVectors, v_texCoord).rg;
-    vec2 historyUV = v_texCoord - motion;
+    vec2 motion = texture(u_motionVectors, TexCoord).rg;
+    vec2 historyUV = TexCoord - motion;
     
     bool validHistory = all(greaterThanEqual(historyUV, vec2(0.0))) && 
                        all(lessThanEqual(historyUV, vec2(1.0)));
     
     if (!validHistory || u_sampleCount == 0) {
-        // No valid history - use current frame
         FragColor = vec4(currentColor, 1.0);
         return;
     }
@@ -77,15 +77,13 @@ void main() {
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
             vec2 offset = vec2(x, y) * texelSize;
-            vec3 neighbor = texture(u_currentFrame, v_texCoord + offset).rgb;
+            vec3 neighbor = texture(u_currentFrame, TexCoord + offset).rgb;
             
             colorMin = min(colorMin, neighbor);
             colorMax = max(colorMax, neighbor);
             colorSum += neighbor;
         }
     }
-    
-    vec3 colorAvg = colorSum / 9.0;
     
     historyColor = clipAABB(historyColor, colorMin, colorMax);
     

@@ -1,6 +1,6 @@
 #version 450 core
 
-in vec2 v_texCoord;
+in vec2 TexCoord;
 out vec4 FragColor;
 
 uniform sampler2D u_inputTexture;
@@ -34,7 +34,7 @@ void main() {
     
     for (int i = 0; i < SAMPLE_COUNT; i++) {
         vec2 offset = BOKEH_KERNEL[i] * cocRadius * u_texelSize;
-        vec3 sampleColor = texture(u_inputTexture, v_texCoord + offset).rgb;
+        vec3 sampleColor = texture(u_inputTexture, TexCoord + offset).rgb;
         
         float weight = 1.0;
         color += sampleColor * weight;
@@ -44,7 +44,7 @@ void main() {
     color /= totalWeight;
     
     float blendFactor = 0.3; // Placeholder - would be calculated from depth
-    vec3 originalColor = texture(u_inputTexture, v_texCoord).rgb;
+    vec3 originalColor = texture(u_inputTexture, TexCoord).rgb;
     vec3 finalColor = mix(originalColor, color, blendFactor);
     
     FragColor = vec4(finalColor, 1.0);

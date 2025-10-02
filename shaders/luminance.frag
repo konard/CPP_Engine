@@ -2,7 +2,7 @@
 
 // Compute average luminance for auto-exposure
 
-in vec2 v_texCoord;
+in vec2 TexCoord;
 out vec4 FragColor;
 
 uniform sampler2D u_hdrTexture;
@@ -15,7 +15,7 @@ void main() {
     // Simple average luminance (for 1x1 output)
     // In production: use compute shader with parallel reduction
     
-    vec3 color = texture(u_hdrTexture, v_texCoord).rgb;
+    vec3 color = texture(u_hdrTexture, TexCoord).rgb;
     float lum = luminance(color);
     
     FragColor = vec4(lum, 0.0, 0.0, 1.0);

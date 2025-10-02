@@ -1,7 +1,7 @@
 #version 450 core
 
 
-in vec2 v_texCoord;
+in vec2 TexCoord;
 out vec4 FragColor;
 
 uniform sampler2D u_hdrTexture;
@@ -50,7 +50,7 @@ vec3 applyColorGrading(vec3 color) {
 }
 
 void main() {
-    vec3 hdrColor = texture(u_hdrTexture, v_texCoord).rgb;
+    vec3 hdrColor = texture(u_hdrTexture, TexCoord).rgb;
     
     hdrColor *= u_exposure;
     

@@ -1,6 +1,6 @@
 #version 450 core
 
-in vec2 v_texCoord;
+in vec2 TexCoord;
 out vec4 FragColor;
 
 uniform sampler2D u_hdrTexture;
@@ -26,7 +26,7 @@ float softThresholdCurve(float lum) {
 }
 
 void main() {
-    vec3 color = texture(u_hdrTexture, v_texCoord).rgb;
+    vec3 color = texture(u_hdrTexture, TexCoord).rgb;
     
     float lum = luminance(color);
     float contribution = softThresholdCurve(lum);

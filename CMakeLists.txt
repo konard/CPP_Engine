@@ -4,7 +4,7 @@ project(MiniGPU)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# OpenGL 4.5+ required
+# OpenGL
 find_package(OpenGL REQUIRED)
 
 # GLFW
@@ -50,14 +50,16 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/ImGuizmo/ImGuizmo.cpp")
     set(IMGUIZMO_SOURCES third_party/ImGuizmo/ImGuizmo.cpp)
 endif()
 
-# Intel OIDN
+# ========================================
+# Intel OIDN (Open Image Denoise)
+# ========================================
 set(OIDN_ROOT "${CMAKE_SOURCE_DIR}/third_party/oidn" CACHE PATH "Path to OIDN installation")
 set(OIDN_FOUND FALSE)
 
 if(EXISTS "${OIDN_ROOT}/include/OpenImageDenoise/oidn.h" OR 
    EXISTS "${OIDN_ROOT}/include/OpenImageDenoise/oidn.hpp")
     set(OIDN_FOUND TRUE)
-    message(STATUS "OIDN found at: ${OIDN_ROOT}")
+    message(STATUS "✓ OIDN found at: ${OIDN_ROOT}")
     
     # OIDN include directory
     include_directories(${OIDN_ROOT}/include)
@@ -65,19 +67,30 @@ if(EXISTS "${OIDN_ROOT}/include/OpenImageDenoise/oidn.h" OR
     # OIDN library
     if(WIN32)
         set(OIDN_LIBRARY "${OIDN_ROOT}/lib/OpenImageDenoise.lib")
-        set(OIDN_DLL "${OIDN_ROOT}/bin/OpenImageDenoise.dll")
+        set(OIDN_BIN_DIR "${OIDN_ROOT}/bin")
     elseif(UNIX AND NOT APPLE)
         set(OIDN_LIBRARY "${OIDN_ROOT}/lib/libOpenImageDenoise.so")
+        set(OIDN_BIN_DIR "${OIDN_ROOT}/lib")
     elseif(APPLE)
         set(OIDN_LIBRARY "${OIDN_ROOT}/lib/libOpenImageDenoise.dylib")
+        set(OIDN_BIN_DIR "${OIDN_ROOT}/lib")
     endif()
     
-    add_definitions(-DUSE_OIDN)
-    message(STATUS "OIDN library: ${OIDN_LIBRARY}")
+    if(EXISTS "${OIDN_LIBRARY}")
+        add_definitions(-DUSE_OIDN)
+        message(STATUS "✓ OIDN library: ${OIDN_LIBRARY}")
+    else()
+        set(OIDN_FOUND FALSE)
+        message(WARNING "✗ OIDN library file not found: ${OIDN_LIBRARY}")
+    endif()
 else()
-    message(WARNING "OIDN not found at ${OIDN_ROOT}. Denoising will use fallback implementation.")
+    message(WARNING "✗ OIDN not found at ${OIDN_ROOT}")
+    message(STATUS "  Path tracing denoising will use fallback implementation")
 endif()
 
+# ========================================
+# Source Files
+# ========================================
 set(CORE_SOURCES
     src/core/Application.cpp
     src/core/Window.cpp
@@ -109,11 +122,8 @@ set(RENDERER_BASE_SOURCES
 )
 
 file(GLOB PATHTRACING_SOURCES "src/renderer/pathtracing/*.cpp")
-
 file(GLOB ACCUMULATION_SOURCES "src/renderer/accumulation/*.cpp")
-
 file(GLOB DENOISING_SOURCES "src/renderer/denoising/*.cpp")
-
 file(GLOB POSTPROCESSING_SOURCES "src/renderer/postprocessing/*.cpp")
 
 set(RENDERER_SOURCES
@@ -125,12 +135,13 @@ set(RENDERER_SOURCES
 )
 
 file(GLOB SCENE_SOURCES "src/scene/*.cpp")
-
 file(GLOB EDITOR_SOURCES "src/editor/*.cpp")
 file(GLOB GUI_SOURCES "src/gui/*.cpp")
-
 file(GLOB UTILS_SOURCES "src/utils/*.cpp")
 
+# ========================================
+# Include Directories
+# ========================================
 include_directories(
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/third_party/glad/include
@@ -140,6 +151,9 @@ include_directories(
     ${CMAKE_SOURCE_DIR}/third_party/stb
 )
 
+# ========================================
+# Executable
+# ========================================
 add_executable(${PROJECT_NAME}
     src/main.cpp
     ${CORE_SOURCES}
@@ -156,8 +170,12 @@ add_executable(${PROJECT_NAME}
     ${GLAD_SOURCES}
 )
 
+# ========================================
+# Link Libraries
+# ========================================
 target_link_libraries(${PROJECT_NAME} OpenGL::GL)
 
+# GLFW
 if(glfw3_FOUND)
     target_link_libraries(${PROJECT_NAME} glfw)
 elseif(GLFW3_FOUND)
@@ -165,28 +183,12 @@ elseif(GLFW3_FOUND)
     target_include_directories(${PROJECT_NAME} PRIVATE ${GLFW3_INCLUDE_DIRS})
 endif()
 
+# OIDN
 if(OIDN_FOUND)
     target_link_libraries(${PROJECT_NAME} ${OIDN_LIBRARY})
-    
-    # Copy OIDN DLL on Windows
-    if(WIN32 AND EXISTS "${OIDN_DLL}")
-        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${OIDN_DLL}"
-            $<TARGET_FILE_DIR:${PROJECT_NAME}>
-        )
-        
-        # Copy TBB DLLs if they exist
-        if(EXISTS "${OIDN_ROOT}/bin/tbb12.dll")
-            add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${OIDN_ROOT}/bin/tbb12.dll"
-                $<TARGET_FILE_DIR:${PROJECT_NAME}>
-            )
-        endif()
-    endif()
 endif()
 
+# Platform-specific libraries
 if(WIN32)
     target_link_libraries(${PROJECT_NAME} 
         opengl32 gdi32 user32 kernel32 shell32
@@ -199,12 +201,90 @@ if(UNIX AND NOT APPLE)
     )
 endif()
 
+# ========================================
+# Post-Build: Copy Resources
+# ========================================
+
+# Copy shaders
 if(EXISTS "${CMAKE_SOURCE_DIR}/shaders")
-    file(COPY ${CMAKE_SOURCE_DIR}/shaders DESTINATION ${CMAKE_BINARY_DIR})
+    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/shaders"
+        "$<TARGET_FILE_DIR:${PROJECT_NAME}>/shaders"
+        COMMENT "Copying shaders to build directory..."
+    )
 endif()
 
-message(STATUS "=== MiniGPU Build Configuration ===")
-message(STATUS "OpenGL: 4.5+ required")
-message(STATUS "OIDN support: ${OIDN_FOUND}")
-message(STATUS "PathTracing pipeline: ENABLED")
-message(STATUS "Module system: ENABLED")
+# Copy OIDN DLLs (Windows only)
+if(WIN32 AND OIDN_FOUND)
+    message(STATUS "Setting up OIDN DLL copy commands...")
+    
+    # Список всех необходимых DLL для OIDN
+    set(OIDN_DLLS
+        "OpenImageDenoise.dll"
+        "OpenImageDenoise_core.dll"
+        "OpenImageDenoise_device_cpu.dll"
+        "tbb12.dll"
+        "tbbmalloc.dll"
+    )
+    
+    # Копируем каждую DLL, если она существует
+    foreach(DLL_NAME ${OIDN_DLLS})
+        set(DLL_PATH "${OIDN_BIN_DIR}/${DLL_NAME}")
+        if(EXISTS "${DLL_PATH}")
+            add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${DLL_PATH}"
+                "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${DLL_NAME}"
+                COMMENT "Copying ${DLL_NAME}..."
+            )
+            message(STATUS "  ✓ Will copy: ${DLL_NAME}")
+        else()
+            message(STATUS "  ⚠ Optional DLL not found: ${DLL_NAME}")
+        endif()
+    endforeach()
+    
+    # Дополнительно: копируем ВСЕ DLL из bin директории OIDN
+    # (на случай, если есть другие зависимости)
+    file(GLOB OIDN_ALL_DLLS "${OIDN_BIN_DIR}/*.dll")
+    foreach(DLL_FILE ${OIDN_ALL_DLLS})
+        get_filename_component(DLL_NAME "${DLL_FILE}" NAME)
+        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${DLL_FILE}"
+            "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${DLL_NAME}"
+            COMMENT "Copying OIDN dependency: ${DLL_NAME}..."
+        )
+    endforeach()
+    
+    message(STATUS "✓ OIDN DLL copy commands configured")
+endif()
+
+# ========================================
+# Build Configuration Summary
+# ========================================
+message(STATUS "")
+message(STATUS "═══════════════════════════════════════")
+message(STATUS "    MiniGPU Build Configuration")
+message(STATUS "═══════════════════════════════════════")
+message(STATUS "Build Type:          ${CMAKE_BUILD_TYPE}")
+message(STATUS "Compiler:            ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
+message(STATUS "C++ Standard:        C++${CMAKE_CXX_STANDARD}")
+message(STATUS "")
+message(STATUS "--- Dependencies ---")
+message(STATUS "OpenGL:              ✓ Required")
+message(STATUS "GLFW:                ${glfw3_FOUND} / ${GLFW3_FOUND}")
+if(OIDN_FOUND)
+    message(STATUS "OIDN (Denoising):    ✓ ENABLED")
+else()
+    message(STATUS "OIDN (Denoising):    ✗ DISABLED (using fallback)")
+endif()
+message(STATUS "")
+message(STATUS "--- Features ---")
+message(STATUS "Path Tracing:        ✓ ENABLED")
+message(STATUS "Temporal AA:         ✓ ENABLED")
+message(STATUS "Post Processing:     ✓ ENABLED")
+message(STATUS "Module System:       ✓ ENABLED")
+message(STATUS "Editor/GUI:          ✓ ENABLED")
+message(STATUS "═══════════════════════════════════════")
+message(STATUS "")

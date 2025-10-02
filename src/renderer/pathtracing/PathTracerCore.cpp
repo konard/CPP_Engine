@@ -144,17 +144,40 @@ void PathTracerCore::trace(const Scene& scene,
         return;
     }
     
+    if (m_width <= 0 || m_height <= 0) {
+        LOG_ERROR("PathTracer invalid dimensions: {}x{}", m_width, m_height);
+        return;
+    }
+    
+    if (m_quad_vao == 0) {
+        LOG_ERROR("PathTracer quad VAO not initialized");
+        return;
+    }
+    
+    if (m_fbo == 0) {
+        LOG_ERROR("PathTracer FBO not initialized");
+        return;
+    }
+    
+    if (m_radiance_texture == 0) {
+        LOG_ERROR("PathTracer radiance texture not initialized");
+        return;
+    }
+    
+    GLenum fbo_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (fbo_status != GL_FRAMEBUFFER_COMPLETE) {
+        LOG_ERROR("PathTracer FBO incomplete: {}", fbo_status);
+        return;
+    }
+    
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glViewport(0, 0, m_width, m_height);
     
     m_shader->use();
     
     upload_camera_uniforms(camera);
-    
-    // Upload scene geometry
     upload_scene_uniforms();
     
-    // Upload rendering parameters
     m_shader->setInt("u_samplesPerPixel", spp);
     m_shader->setInt("u_maxBounces", max_bounces);
     m_shader->setInt("u_frameIndex", frame_index);
@@ -163,16 +186,32 @@ void PathTracerCore::trace(const Scene& scene,
         static_cast<float>(m_height)
     });
     
-    // Random seed for path tracing noise
     float time = Time::time();
     m_shader->setFloat("u_time", time);
     m_shader->setInt("u_randomSeed", frame_index);
     
-    // Render fullscreen quad
-    glBindVertexArray(m_quad_vao);
-    glDrawArrays(GL_TRIANGLES, 0, 6);
-    glBindVertexArray(0);
+    GLint current_vao = 0;
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &current_vao);
     
+    glBindVertexArray(m_quad_vao);
+    
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &current_vao);
+    if (current_vao != static_cast<GLint>(m_quad_vao)) {
+        LOG_ERROR("Failed to bind quad VAO");
+        glBindVertexArray(0);
+        m_shader->unuse();
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return;
+    }
+    
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    
+    GLenum error = glGetError();
+    if (error != GL_NO_ERROR) {
+        LOG_ERROR("OpenGL error in PathTracer::trace: {}", error);
+    }
+    
+    glBindVertexArray(0);
     m_shader->unuse();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
