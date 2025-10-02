@@ -1,5 +1,6 @@
 #pragma once
 
+#include "math/Vec2.h"
 #include <memory>
 #include <vector>
 
@@ -17,36 +18,50 @@ public:
     
     void apply(unsigned int input_hdr, unsigned int output_hdr);
     
-    void set_intensity(float intensity) { m_intensity = intensity; }
-    void set_threshold(float threshold) { m_threshold = threshold; }
-    void set_radius(float radius) { m_radius = radius; }
+    void set_intensity(float intensity);
+    void set_threshold(float threshold);
+    void set_filter_radius(float radius);
     
 private:
+    struct MipLevel {
+        unsigned int texture = 0;
+        int width = 0;
+        int height = 0;
+    };
+    
     void create_mip_chain();
-    void cleanup_mip_chain();
+    void create_framebuffers();
+    void load_shaders();
+    void create_fullscreen_quad();
     
-    void downsample(unsigned int src, unsigned int dst, int level);
-    void upsample(unsigned int src, unsigned int dst, int level);
+    void extract_bright_areas(unsigned int input_hdr);
+    void downsample_pass();
+    void upsample_pass();
+    void composite_pass(unsigned int input_hdr, unsigned int output_hdr);
     
-    std::shared_ptr<Shader> m_threshold_shader;
+    void cleanup_resources();
+    
+    std::shared_ptr<Shader> m_bright_pass_shader;
     std::shared_ptr<Shader> m_downsample_shader;
     std::shared_ptr<Shader> m_upsample_shader;
     std::shared_ptr<Shader> m_composite_shader;
     
-    // Mip chain (progressive downsampling)
-    static constexpr int MAX_MIPS = 6;
-    unsigned int m_mip_textures[MAX_MIPS] = {0};
-    unsigned int m_mip_fbos[MAX_MIPS] = {0};
-    int m_mip_widths[MAX_MIPS] = {0};
-    int m_mip_heights[MAX_MIPS] = {0};
-    int m_mip_count = 0;
+    std::vector<MipLevel> m_mip_chain;
+    std::vector<unsigned int> m_fbos;
+    
+    unsigned int m_bright_texture = 0;
+    unsigned int m_bright_fbo = 0;
     
     unsigned int m_quad_vao = 0;
     unsigned int m_quad_vbo = 0;
     
+    static constexpr int MAX_MIP_LEVELS = 8;
+    int m_mip_levels = 0;
+    
     float m_intensity = 0.04f;
-    float m_threshold = 1.0f;  // Brightness threshold
-    float m_radius = 1.0f;
+    float m_threshold = 1.0f;
+    float m_soft_threshold = 0.5f;
+    float m_filter_radius = 0.005f;
     
     int m_width = 0;
     int m_height = 0;

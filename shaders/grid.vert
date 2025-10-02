@@ -1,15 +1,13 @@
-#version 330 core
+#version 450 core
 
-layout (location = 0) in vec3 aPos;
+layout(location = 0) in vec3 a_position;
 
-out vec3 WorldPos;
-out float DistanceFromCamera;
+uniform mat4 u_view;
+uniform mat4 u_projection;
 
-uniform mat4 u_mvp;
-uniform vec3 u_cameraPos;
+out vec3 v_worldPos;
 
 void main() {
-    WorldPos = aPos;
-    DistanceFromCamera = length(u_cameraPos - aPos);
-    gl_Position = u_mvp * vec4(aPos, 1.0);
+    v_worldPos = a_position;
+    gl_Position = u_projection * u_view * vec4(a_position, 1.0);
 }

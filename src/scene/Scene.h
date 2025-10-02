@@ -33,12 +33,16 @@ public:
     
     static std::unique_ptr<Scene> createEmptyScene();
     
-    bool hasChanged() const { return m_changed; }
     void clearChanged() { m_changed = false; }
     void markChanged() { m_changed = true; }
+
+    bool hasChanged() const { return m_sceneChanged; }
+    void markDirty() { m_sceneChanged = true; }
+    void clearDirty() { m_sceneChanged = false; }
+
 
 private:
     std::vector<std::unique_ptr<Object>> m_objects;
     Object* m_selectedObject = nullptr;
-    bool m_changed = true;  
+    bool m_sceneChanged = true;
 };

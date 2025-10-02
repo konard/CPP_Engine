@@ -1,12 +1,12 @@
 #pragma once
 
-#include "math/Vec2.h"
 #include <memory>
 
-// Forward declarations
-class Renderer;
 class Scene;
 namespace MiniGPU { class CameraBase; }
+
+namespace PathTracing {
+
 class PathTracerCore;
 class MaterialSystem;
 class LightingSystem;
@@ -14,18 +14,16 @@ class TemporalAccumulator;
 class DenoiserInterface;
 class PostProcessStack;
 
-namespace PathTracing {
-
 enum class Quality {
-    Preview,      // 1 SPP + spatial denoise (instant)
-    Interactive,  // 4 SPP + temporal accumulation
-    Final         // 32+ SPP + OIDN (cinematic)
+    Preview,      // 1 SPP + spatial denoise (instant preview)
+    Interactive,  // 2-4 SPP + temporal accumulation (editor work)
+    Final         // 8+ SPP + OIDN (final render)
 };
 
 struct PipelineConfig {
     Quality quality = Quality::Interactive;
     int max_bounces = 8;
-    int target_spp = 32;  // Progressive target
+    int target_spp = 32;
     bool enable_denoise = true;
     bool enable_bloom = true;
     bool enable_dof = false;
@@ -40,26 +38,34 @@ public:
     void initialize(int width, int height);
     void resize(int width, int height);
     
-    // Main render call
     void render(const Scene& scene, const MiniGPU::CameraBase& camera);
     
-    // Output texture (LDR, ready for ImGui)
+    // Output texture (LDR, ready for ImGui display)
     unsigned int get_output_texture() const;
     
     // Configuration
     void set_config(const PipelineConfig& config);
     PipelineConfig& config() { return m_config; }
+    const PipelineConfig& config() const { return m_config; }
     
     // Progressive state
     int get_accumulated_samples() const;
     bool is_converged() const;
     void reset_accumulation();
     
+    // Post-process settings
+    void set_exposure(float exposure);
+    float get_exposure() const;
+    void set_aces_tonemap(bool enable);
+    bool is_aces_tonemap_enabled() const;
+    
     // Stats
     float get_render_time_ms() const { return m_render_time_ms; }
     
 private:
+    void determine_current_spp();
     void render_path_trace_pass(const Scene& scene, const MiniGPU::CameraBase& camera);
+    void render_accumulation_pass(const MiniGPU::CameraBase& camera);
     void render_denoise_pass();
     void render_post_process_pass();
     
@@ -77,7 +83,7 @@ private:
     
     // Progressive refinement
     int m_accumulated_samples = 0;
-    int m_current_spp = 1;  // Starts low, increases progressively
+    int m_current_spp = 1;
     
     // Frame tracking
     int m_frame_index = 0;

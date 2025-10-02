@@ -113,10 +113,31 @@ public:
     const CameraSettings& settings() const { return m_settings; }
     
     bool has_changed() const { return m_changed; }
+    void mark_changed() { m_changed = true; }
     void clear_changed() { m_changed = false; }
     
     Mat4 get_previous_view_matrix() const { return m_previous_view; }
     Mat4 get_previous_projection_matrix() const { return m_previous_projection; }
+
+    
+    // Camera matrices
+    Mat4 getCameraToWorld() const;
+    Mat4 getInverseProjection() const;
+    
+    // Camera parameters
+    float getFOV() const { return m_fov; }
+    float getNear() const { return m_near; }
+    float getFar() const { return m_far; }
+    
+    void setFOV(float fov) { m_fov = fov; mark_changed(); }
+
+
+private:
+    Vec3 m_previousPosition;
+    
+    float m_fov = 60.0f;
+    float m_near = 0.1f;
+    float m_far = 1000.0f;
     
 protected:
     // Update internal vectors based on rotation

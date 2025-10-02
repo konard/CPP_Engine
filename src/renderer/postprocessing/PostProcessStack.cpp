@@ -1,160 +1,137 @@
-#include "PostProcessStack.h"
-#include "TonemapPass.h"
-#include "BloomPass.h"
-#include "DOFPass.h"
-#include "AutoExposurePass.h"
+#include "renderer/postprocessing/PostProcessStack.h"
+#include "renderer/postprocessing/TonemapPass.h"
+#include "renderer/postprocessing/BloomPass.h"
+#include "renderer/postprocessing/DOFPass.h"
+#include "renderer/postprocessing/AutoExposurePass.h"
 #include "core/Logger.h"
 #include <glad/glad.h>
 
 namespace PathTracing {
 
 PostProcessStack::PostProcessStack() {
-    m_tonemap = std::make_unique<TonemapPass>();
-    m_bloom = std::make_unique<BloomPass>();
-    m_dof = std::make_unique<DOFPass>();
-    m_auto_exposure = std::make_unique<AutoExposurePass>();
+    m_tonemap_pass = std::make_unique<TonemapPass>();
+    m_bloom_pass = std::make_unique<BloomPass>();
+    m_dof_pass = std::make_unique<DOFPass>();
+    m_auto_exposure_pass = std::make_unique<AutoExposurePass>();
     
     LOG_INFO("PostProcessStack created");
 }
 
 PostProcessStack::~PostProcessStack() {
-    cleanup_buffers();
+    cleanup_resources();
 }
 
 void PostProcessStack::initialize(int width, int height) {
     m_width = width;
     m_height = height;
     
-    m_tonemap->initialize(width, height);
-    m_bloom->initialize(width, height);
-    m_dof->initialize(width, height);
-    m_auto_exposure->initialize(width, height);
+    create_intermediate_textures();
     
-    create_intermediate_buffers();
+    m_tonemap_pass->initialize(width, height);
+    m_bloom_pass->initialize(width, height);
+    m_dof_pass->initialize(width, height);
+    m_auto_exposure_pass->initialize(width, height);
     
     LOG_INFO("PostProcessStack initialized: {}x{}", width, height);
 }
 
 void PostProcessStack::resize(int width, int height) {
+    cleanup_resources();
+    
     m_width = width;
     m_height = height;
     
-    m_tonemap->resize(width, height);
-    m_bloom->resize(width, height);
-    m_dof->resize(width, height);
-    m_auto_exposure->resize(width, height);
+    create_intermediate_textures();
     
-    cleanup_buffers();
-    create_intermediate_buffers();
+    m_tonemap_pass->resize(width, height);
+    m_bloom_pass->resize(width, height);
+    m_dof_pass->resize(width, height);
+    m_auto_exposure_pass->resize(width, height);
 }
 
-void PostProcessStack::create_intermediate_buffers() {
-    // Temporary HDR buffers (ping-pong for multi-pass effects)
-    glGenTextures(1, &m_temp_texture_a);
-    glBindTexture(GL_TEXTURE_2D, m_temp_texture_a);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, m_width, m_height, 0, GL_RGBA, GL_FLOAT, nullptr);
+void PostProcessStack::create_intermediate_textures() {
+    // Intermediate HDR buffer (after bloom, before tonemap)
+    glGenTextures(1, &m_intermediate_hdr);
+    glBindTexture(GL_TEXTURE_2D, m_intermediate_hdr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, m_width, m_height, 
+                 0, GL_RGBA, GL_FLOAT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     
-    glGenTextures(1, &m_temp_texture_b);
-    glBindTexture(GL_TEXTURE_2D, m_temp_texture_b);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, m_width, m_height, 0, GL_RGBA, GL_FLOAT, nullptr);
+    // Intermediate LDR buffer (after tonemap, before final passes)
+    glGenTextures(1, &m_intermediate_ldr);
+    glBindTexture(GL_TEXTURE_2D, m_intermediate_ldr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m_width, m_height, 
+                 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    
-    glGenFramebuffers(1, &m_temp_fbo);
     
     glBindTexture(GL_TEXTURE_2D, 0);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void PostProcessStack::cleanup_buffers() {
-    if (m_temp_texture_a) glDeleteTextures(1, &m_temp_texture_a);
-    if (m_temp_texture_b) glDeleteTextures(1, &m_temp_texture_b);
-    if (m_temp_fbo) glDeleteFramebuffers(1, &m_temp_fbo);
+void PostProcessStack::apply(unsigned int input_hdr, unsigned int output_ldr) {
+    unsigned int current_input = input_hdr;
     
-    m_temp_texture_a = 0;
-    m_temp_texture_b = 0;
-    m_temp_fbo = 0;
-}
-
-void PostProcessStack::process(unsigned int hdr_texture, unsigned int output_texture) {
-    // Pipeline: HDR input → Bloom → Auto-exposure → Tonemap → DOF → output
-    
-    unsigned int current = hdr_texture;
-    
-    if (m_bloom_enabled) {
-        glBindFramebuffer(GL_FRAMEBUFFER, m_temp_fbo);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_temp_texture_a, 0);
-        glViewport(0, 0, m_width, m_height);
-        
-        m_bloom->apply(current, m_temp_texture_a);
-        current = m_temp_texture_a;
-    }
-    
-    float adaptive_exposure = 1.0f;
+    // Step 1: Auto-exposure (compute average luminance)
     if (m_auto_exposure_enabled) {
-        adaptive_exposure = m_auto_exposure->calculate(current, 0.016f);  // 60 FPS delta
-        m_tonemap->set_exposure(adaptive_exposure);
+        float avg_luminance = m_auto_exposure_pass->compute_luminance(current_input);
+        m_current_exposure = m_auto_exposure_pass->compute_exposure(avg_luminance);
     }
     
-    glBindFramebuffer(GL_FRAMEBUFFER, m_temp_fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_temp_texture_b, 0);
-    glViewport(0, 0, m_width, m_height);
+    // Step 2: Bloom (extract bright areas, blur, composite)
+    if (m_bloom_enabled) {
+        m_bloom_pass->apply(current_input, m_intermediate_hdr);
+        current_input = m_intermediate_hdr;
+    }
     
-    m_tonemap->apply(current, m_temp_texture_b);
-    current = m_temp_texture_b;
-    
-
+    // Step 3: DOF (depth-based blur)
     if (m_dof_enabled) {
-        glBindFramebuffer(GL_FRAMEBUFFER, m_temp_fbo);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, output_texture, 0);
-        glViewport(0, 0, m_width, m_height);
-        
-        m_dof->apply(current, output_texture);
-    } else {
-        // Copy to output
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_temp_fbo);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, current, 0);
-        
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);  // Assume output is bound externally
-        glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, m_width, m_height,
-                         GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        m_dof_pass->apply(current_input, m_intermediate_hdr);
+        current_input = m_intermediate_hdr;
     }
     
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    // Step 4: Tonemap (HDR -> LDR with ACES or other tonemapper)
+    m_tonemap_pass->set_exposure(m_current_exposure);
+    m_tonemap_pass->set_aces_enabled(m_aces_tonemap);
+    m_tonemap_pass->apply(current_input, output_ldr);
 }
 
-void PostProcessStack::set_bloom_enabled(bool enabled) {
-    m_bloom_enabled = enabled;
+void PostProcessStack::set_bloom_enabled(bool enable) {
+    m_bloom_enabled = enable;
 }
 
-void PostProcessStack::set_dof_enabled(bool enabled) {
-    m_dof_enabled = enabled;
+void PostProcessStack::set_dof_enabled(bool enable) {
+    m_dof_enabled = enable;
 }
 
-void PostProcessStack::set_auto_exposure_enabled(bool enabled) {
-    m_auto_exposure_enabled = enabled;
+void PostProcessStack::set_auto_exposure_enabled(bool enable) {
+    m_auto_exposure_enabled = enable;
 }
 
 void PostProcessStack::set_exposure(float exposure) {
-    m_tonemap->set_exposure(exposure);
+    m_current_exposure = exposure;
 }
 
-void PostProcessStack::set_bloom_intensity(float intensity) {
-    m_bloom->set_intensity(intensity);
+float PostProcessStack::get_exposure() const {
+    return m_current_exposure;
 }
 
-void PostProcessStack::set_dof_focus_distance(float distance) {
-    m_dof->set_focus_distance(distance);
+void PostProcessStack::set_aces_tonemap(bool enable) {
+    m_aces_tonemap = enable;
 }
 
-void PostProcessStack::set_dof_aperture(float aperture) {
-    m_dof->set_aperture(aperture);
+bool PostProcessStack::is_aces_tonemap_enabled() const {
+    return m_aces_tonemap;
+}
+
+void PostProcessStack::cleanup_resources() {
+    if (m_intermediate_hdr) glDeleteTextures(1, &m_intermediate_hdr);
+    if (m_intermediate_ldr) glDeleteTextures(1, &m_intermediate_ldr);
+    
+    m_intermediate_hdr = 0;
+    m_intermediate_ldr = 0;
 }
 
 } // namespace PathTracing

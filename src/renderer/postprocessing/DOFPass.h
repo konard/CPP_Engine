@@ -16,12 +16,16 @@ public:
     
     void apply(unsigned int input, unsigned int output);
     
-    void set_focus_distance(float distance) { m_focus_distance = distance; }
-    void set_aperture(float aperture) { m_aperture = aperture; }
+    void set_focus_distance(float distance);
+    void set_aperture(float aperture);
     
 private:
+    void load_shader();
+    void create_fullscreen_quad();
+    
     std::shared_ptr<Shader> m_shader;
     
+    unsigned int m_fbo = 0;
     unsigned int m_quad_vao = 0;
     unsigned int m_quad_vbo = 0;
     

@@ -19,14 +19,13 @@ public:
                 unsigned int output_texture,
                 int sample_count) override;
     
-    DenoiserType get_type() const override { return DenoiserType::Spatial; }
-    
 private:
+    void load_shader();
+    void create_fullscreen_quad();
+    
     std::shared_ptr<Shader> m_denoise_shader;
     
-    unsigned int m_temp_texture = 0;
     unsigned int m_temp_fbo = 0;
-    
     unsigned int m_quad_vao = 0;
     unsigned int m_quad_vbo = 0;
     

@@ -8,6 +8,7 @@ public:
     static float getDeltaTime() { return s_deltaTime; }
     static float getTime() { return s_time; }
     static float getFPS() { return s_fps; }
+    static float time();
     static int getFrameCount() { return s_frameCount; }
     
 private:

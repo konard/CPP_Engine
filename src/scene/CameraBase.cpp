@@ -15,15 +15,20 @@ CameraBase::CameraBase() {
 }
 
 void CameraBase::update(float dt) {
-    // Store previous frame matrices for motion vectors
-    m_previous_view = get_view_matrix();
-    m_previous_projection = get_projection_matrix();
-    
-    // Apply smooth interpolation
-    apply_smoothing(dt);
-    
-    // Update direction vectors
-    update_vectors();
+    Vec3 currentPos = getPosition();
+    if (currentPos != m_previousPosition) {
+        mark_changed();
+        m_previousPosition = currentPos;
+    }
+}
+
+
+Mat4 CameraBase::getCameraToWorld() const {
+    return getViewMatrix().inverse();  // Inverse of view matrix
+}
+
+Mat4 CameraBase::getInverseProjection() const {
+    return getProjectionMatrix().inverse();
 }
 
 void CameraBase::reset() {

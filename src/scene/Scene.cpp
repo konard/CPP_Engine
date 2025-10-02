@@ -81,19 +81,16 @@ void Scene::createDefaultScene() {
     LOG_INFO("Default scene created with {} objects", m_objects.size());
 }
 
-void Scene::addObject(std::unique_ptr<Object> object) {
-    m_objects.push_back(std::move(object));
-    m_changed = true;  
+void Scene::addObject(std::shared_ptr<Object> object) {
+    m_objects.push_back(object);
+    markDirty();
 }
 
-void Scene::removeObject(int index) {
-    if (index >= 0 && index < static_cast<int>(m_objects.size())) {
-        if (m_objects[index].get() == m_selectedObject) {
-            m_selectedObject = nullptr;
-        }
-        m_objects.erase(m_objects.begin() + index);
-        m_changed = true;  
-        LOG_DEBUG("Object at index {} removed", index);
+void Scene::removeObject(std::shared_ptr<Object> object) {
+    auto it = std::find(m_objects.begin(), m_objects.end(), object);
+    if (it != m_objects.end()) {
+        m_objects.erase(it);
+        markDirty();
     }
 }
 

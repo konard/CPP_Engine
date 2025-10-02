@@ -1,27 +1,28 @@
-#include "DenoiserInterface.h"
-#include "SpatialDenoiser.h"
-#ifdef ENABLE_OIDN
-#include "OIDNDenoiser.h"
-#endif
+#include "renderer/denoising/DenoiserInterface.h"
+#include "renderer/denoising/OIDNDenoiser.h"
+#include "renderer/denoising/SpatialDenoiser.h"
 #include "core/Logger.h"
 
 namespace PathTracing {
 
+DenoiserInterface::~DenoiserInterface() = default;
+
 std::unique_ptr<DenoiserInterface> create_denoiser(DenoiserType type) {
     switch (type) {
-        case DenoiserType::Spatial:
-            return std::make_unique<SpatialDenoiser>();
-            
-#ifdef ENABLE_OIDN
         case DenoiserType::OIDN:
+            LOG_INFO("Creating OIDN denoiser");
             return std::make_unique<OIDNDenoiser>();
-#endif
-            
+        
+        case DenoiserType::Spatial:
+            LOG_INFO("Creating spatial denoiser");
+            return std::make_unique<SpatialDenoiser>();
+        
         case DenoiserType::None:
         default:
-            LOG_WARN("No denoiser selected");
+            LOG_INFO("No denoiser");
             return nullptr;
     }
 }
 
 } // namespace PathTracing
+

@@ -1,18 +1,11 @@
 #pragma once
 
+#include "math/Vec2.h"
 #include <memory>
 
 class Shader;
 
 namespace PathTracing {
-
-enum class TonemapOperator {
-    ACES,           // Cinematic (Unreal default)
-    Reinhard,       // Classic
-    ReinhardExtended,
-    Uncharted2,
-    FilmicALU
-};
 
 class TonemapPass {
 public:
@@ -24,22 +17,25 @@ public:
     
     void apply(unsigned int input_hdr, unsigned int output_ldr);
     
-    void set_operator(TonemapOperator op) { m_operator = op; }
-    void set_exposure(float exposure) { m_exposure = exposure; }
-    void set_white_point(float white) { m_white_point = white; }
+    void set_exposure(float exposure);
+    float get_exposure() const;
+    
+    void set_aces_enabled(bool enable);
+    bool is_aces_enabled() const;
     
 private:
-    void create_resources();
-    void cleanup_resources();
+    void load_shader();
+    void create_framebuffer();
+    void create_fullscreen_quad();
     
     std::shared_ptr<Shader> m_shader;
     
+    unsigned int m_fbo = 0;
     unsigned int m_quad_vao = 0;
     unsigned int m_quad_vbo = 0;
     
-    TonemapOperator m_operator = TonemapOperator::ACES;
     float m_exposure = 1.0f;
-    float m_white_point = 11.2f;  // ACES default
+    bool m_aces_enabled = true;
     
     int m_width = 0;
     int m_height = 0;

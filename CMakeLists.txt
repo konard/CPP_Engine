@@ -94,12 +94,34 @@ set(MODULE_SOURCES
 # Math
 file(GLOB MATH_SOURCES "src/math/*.cpp")
 
-# Renderer
-file(GLOB RENDERER_SOURCES "src/renderer/*.cpp")
-list(FILTER RENDERER_SOURCES EXCLUDE REGEX ".*PathTracer.*")
-list(FILTER RENDERER_SOURCES EXCLUDE REGEX ".*RenderPipeline.*")
-list(FILTER RENDERER_SOURCES EXCLUDE REGEX ".*GridPass.*")
-list(FILTER RENDERER_SOURCES EXCLUDE REGEX ".*_Refactored.*")
+# Renderer - base files
+set(RENDERER_BASE_SOURCES
+    src/renderer/Framebuffer.cpp
+    src/renderer/Renderer.cpp
+    src/renderer/Shader.cpp
+    src/renderer/Texture.cpp
+)
+
+# Renderer - pathtracing
+file(GLOB PATHTRACING_SOURCES "src/renderer/pathtracing/*.cpp")
+
+# Renderer - accumulation
+file(GLOB ACCUMULATION_SOURCES "src/renderer/accumulation/*.cpp")
+
+# Renderer - denoising
+file(GLOB DENOISING_SOURCES "src/renderer/denoising/*.cpp")
+
+# Renderer - postprocessing
+file(GLOB POSTPROCESSING_SOURCES "src/renderer/postprocessing/*.cpp")
+
+# Combine all renderer sources
+set(RENDERER_SOURCES
+    ${RENDERER_BASE_SOURCES}
+    ${PATHTRACING_SOURCES}
+    ${ACCUMULATION_SOURCES}
+    ${DENOISING_SOURCES}
+    ${POSTPROCESSING_SOURCES}
+)
 
 # Scene
 file(GLOB SCENE_SOURCES "src/scene/*.cpp")
@@ -154,4 +176,6 @@ endif()
 
 message(STATUS "=== MiniGPU Modular Build ===")
 message(STATUS "Module system: ENABLED")
+message(STATUS "PathTracing pipeline: ENABLED")
+message(STATUS "Renderer sources found: ${RENDERER_SOURCES}")
 message(STATUS "Core modules: ${MODULE_SOURCES}")
