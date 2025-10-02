@@ -1,4 +1,5 @@
 #include "renderer/denoising/SpatialDenoiser.h"
+#include "renderer/Shader.h" 
 #include "utils/ResourceManager.h"
 #include "core/Logger.h"
 #include <glad/glad.h>
@@ -12,7 +13,8 @@ SpatialDenoiser::SpatialDenoiser() {
 }
 
 SpatialDenoiser::~SpatialDenoiser() {
-    if (m_temp_fbo) glDeleteFramebuffers(1, &m_temp_fbo);
+    if (m_fbo) glDeleteFramebuffers(1, &m_fbo);
+    if (m_temp_textures[0]) glDeleteTextures(2, m_temp_textures);
     if (m_quad_vao) {
         glDeleteVertexArrays(1, &m_quad_vao);
         glDeleteBuffers(1, &m_quad_vbo);
@@ -25,22 +27,47 @@ void SpatialDenoiser::initialize(int width, int height) {
     
     load_shader();
     
-    glGenFramebuffers(1, &m_temp_fbo);
+    // Create FBO
+    glGenFramebuffers(1, &m_fbo);
+    
+    // Create temp textures for ping-pong
+    glGenTextures(2, m_temp_textures);
+    for (int i = 0; i < 2; ++i) {
+        glBindTexture(GL_TEXTURE_2D, m_temp_textures[i]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    glBindTexture(GL_TEXTURE_2D, 0);
     
     LOG_INFO("SpatialDenoiser initialized: {}x{}", width, height);
 }
 
 void SpatialDenoiser::resize(int width, int height) {
-    if (m_temp_fbo) glDeleteFramebuffers(1, &m_temp_fbo);
+    if (m_fbo) glDeleteFramebuffers(1, &m_fbo);
+    if (m_temp_textures[0]) glDeleteTextures(2, m_temp_textures);
     
     m_width = width;
     m_height = height;
     
-    glGenFramebuffers(1, &m_temp_fbo);
+    glGenFramebuffers(1, &m_fbo);
+    
+    glGenTextures(2, m_temp_textures);
+    for (int i = 0; i < 2; ++i) {
+        glBindTexture(GL_TEXTURE_2D, m_temp_textures[i]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 void SpatialDenoiser::load_shader() {
-    m_denoise_shader = ResourceManager::instance().loadShader(
+    m_shader = ResourceManager::instance().loadShader(
         "spatial_denoise",
         "shaders/fullscreen.vert",
         "shaders/spatial_denoise.frag"
@@ -50,7 +77,13 @@ void SpatialDenoiser::load_shader() {
 void SpatialDenoiser::denoise(unsigned int input_texture, 
                               unsigned int output_texture,
                               int iterations) {
-    if (!m_shader || !m_shader->isValid()) return;
+    if (!m_shader || !m_shader->isValid()) {
+        LOG_WARN("Spatial denoise shader invalid, using pass-through");
+        glCopyImageSubData(input_texture, GL_TEXTURE_2D, 0, 0, 0, 0,
+                          output_texture, GL_TEXTURE_2D, 0, 0, 0, 0,
+                          m_width, m_height, 1);
+        return;
+    }
     
     if (iterations <= 0) {
         glCopyImageSubData(input_texture, GL_TEXTURE_2D, 0, 0, 0, 0,

@@ -12,6 +12,20 @@ enum class ObjectType {
     Mesh
 };
 
+// Intersection data for ray tracing
+struct IntersectionData {
+    ObjectType type;
+    Vec3 position;
+    Vec3 scale;
+    Vec3 normal;
+    Vec3 color;
+    Vec3 emission;
+    int materialType;
+    float roughness;
+    float metalness;
+    float ior;
+};
+
 class Renderer;
 
 class Object {

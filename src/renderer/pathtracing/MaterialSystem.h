@@ -4,10 +4,9 @@
 #include <vector>
 #include <string>
 
-namespace PathTracing {
-
-// Forward declaration
 class Shader;
+
+namespace PathTracing {
 
 enum class MaterialType {
     Lambertian = 0,
@@ -46,7 +45,7 @@ public:
     
     // Presets
     int create_preset_material(const std::string& preset_name);
-    std::vector<std::string> get_preset_names() const;  // ДОБАВЛЕНО
+    std::vector<std::string> get_preset_names() const; 
     
     // Upload to shader
     void upload_to_shader(Shader* shader);

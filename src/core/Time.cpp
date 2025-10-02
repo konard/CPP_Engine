@@ -1,4 +1,5 @@
 #include "Time.h"
+#include <GLFW/glfw3.h>
 
 float Time::s_deltaTime = 0.0f;
 float Time::s_time = 0.0f;
@@ -24,9 +25,13 @@ void Time::update(float deltaTime) {
     s_fpsTimer += deltaTime;
     s_fpsCounter++;
     
-    if (s_fpsTimer >= 0.5f) { // Update FPS every 0.5 seconds
+    if (s_fpsTimer >= 0.5f) {
         s_fps = s_fpsCounter / s_fpsTimer;
         s_fpsTimer = 0.0f;
         s_fpsCounter = 0;
     }
+}
+
+float Time::time() {
+    return static_cast<float>(glfwGetTime());
 }

@@ -4,10 +4,9 @@
 #include <vector>
 #include <string>
 
-namespace PathTracing {
-
-// Forward declaration
 class Shader;
+
+namespace PathTracing {
 
 enum class LightType {
     Point,

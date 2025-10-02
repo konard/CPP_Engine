@@ -15,7 +15,7 @@ CameraBase::CameraBase() {
 }
 
 void CameraBase::update(float dt) {
-    Vec3 currentPos = getPosition();
+    Vec3 currentPos = get_position();  
     if (currentPos != m_previousPosition) {
         mark_changed();
         m_previousPosition = currentPos;
@@ -23,12 +23,13 @@ void CameraBase::update(float dt) {
 }
 
 
+
 Mat4 CameraBase::getCameraToWorld() const {
-    return getViewMatrix().inverse();  // Inverse of view matrix
+    return get_view_matrix().inverse();    // Inverse of view matrix
 }
 
 Mat4 CameraBase::getInverseProjection() const {
-    return getProjectionMatrix().inverse();
+    return get_projection_matrix().inverse();
 }
 
 void CameraBase::reset() {

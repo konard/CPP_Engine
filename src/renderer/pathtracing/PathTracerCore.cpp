@@ -112,7 +112,7 @@ void PathTracerCore::update_scene(const Scene& scene) {
             plane.metalness = mat.metalness;   
             plane.roughness = mat.roughness;    
             plane.emission = mat.emission;      
-            plane.materialType = static_cast<int>(mat.type)
+            plane.materialType = static_cast<int>(mat.type);
             m_plane_data.push_back(plane);
         }
         else if (type == ObjectType::Cube) {
@@ -178,7 +178,7 @@ void PathTracerCore::trace(const Scene& scene,
 }
 
 void PathTracerCore::upload_camera_uniforms(const MiniGPU::CameraBase& camera) {
-    m_shader->setVec3("u_cameraPos", camera.getPosition());
+    m_shader->setVec3("u_cameraPos", camera.get_position()); 
     m_shader->setMat4("u_cameraToWorld", camera.getCameraToWorld());
     m_shader->setMat4("u_invProjection", camera.getInverseProjection());
     

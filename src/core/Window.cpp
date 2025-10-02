@@ -8,56 +8,35 @@
 
 Window::Window(int width, int height, const std::string& title)
     : m_width(width), m_height(height), m_title(title) {
-
+    
     if (!glfwInit()) {
         throw std::runtime_error("Failed to initialize GLFW");
     }
-
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 5);
+    
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
-
-    glfwWindowHint(GLFW_SAMPLES, 4);       // MSAA x4
-    glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
-
+    glfwWindowHint(GLFW_SAMPLES, 4);
+    
     m_window = glfwCreateWindow(width, height, title.c_str(), nullptr, nullptr);
     if (!m_window) {
         glfwTerminate();
-        throw std::runtime_error("Failed to create GLFW window (OpenGL 4.5 may not be supported)");
+        throw std::runtime_error("Failed to create GLFW window");
     }
-
+    
     glfwMakeContextCurrent(m_window);
-    glfwSwapInterval(1); 
-
+    glfwSwapInterval(0);
+    
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
         throw std::runtime_error("Failed to initialize GLAD");
     }
-
-    const char* version = (const char*)glGetString(GL_VERSION);
-    LOG_INFO("OpenGL Version: {}", version);
-
-    GLint major, minor;
-    glGetIntegerv(GL_MAJOR_VERSION, &major);
-    glGetIntegerv(GL_MINOR_VERSION, &minor);
-
-    if (major < 4 || (major == 4 && minor < 5)) {
-        throw std::runtime_error(fmt::format("OpenGL 4.5 or higher required! Current: {}.{}", major, minor));
-    }
-
-    LOG_INFO("OpenGL {}.{} initialized successfully", major, minor);
-    LOG_INFO("GPU: {}", (const char*)glGetString(GL_RENDERER));
-
-    glEnable(GL_DEPTH_TEST);
-    glEnable(GL_MULTISAMPLE);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
+    
     setupCallbacks();
-
+    
     LOG_INFO("Window created: {}x{} '{}'", width, height, title);
+    LOG_INFO("OpenGL: {}", (const char*)glGetString(GL_VERSION));
+    LOG_INFO("GPU: {}", (const char*)glGetString(GL_RENDERER));
 }
-
 
 Window::~Window() {
     if (m_window) {
