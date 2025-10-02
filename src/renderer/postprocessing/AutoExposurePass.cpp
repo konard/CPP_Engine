@@ -63,7 +63,7 @@ float AutoExposurePass::compute_luminance(unsigned int input_hdr) {
         return 0.18f;  // Default middle gray
     }
     
-    // Compute average luminance (simplified - in production use mip-map chain)
+    // Compute average luminance 
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glViewport(0, 0, 1, 1);
     
@@ -73,7 +73,6 @@ float AutoExposurePass::compute_luminance(unsigned int input_hdr) {
     glBindTexture(GL_TEXTURE_2D, input_hdr);
     
     // Render to 1x1 texture (GPU averages for us with bilinear filtering)
-    // In production: use compute shader with parallel reduction
     
     m_luminance_shader->unuse();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -90,14 +89,14 @@ float AutoExposurePass::compute_luminance(unsigned int input_hdr) {
 float AutoExposurePass::compute_exposure(float avg_luminance) {
     if (avg_luminance <= 0.0f) return m_current_exposure;
     
-    // EV100 based auto-exposure (like Unreal Engine)
+    // EV100 based auto-exposure
     float target_exposure = m_target_luminance / avg_luminance;
     
     // Clamp to reasonable range
     target_exposure = std::clamp(target_exposure, m_min_exposure, m_max_exposure);
     
     // Smooth adaptation over time
-    float dt = Time::deltaTime();
+    float dt = Time::getDeltaTime();  
     float adaptation_factor = 1.0f - std::exp(-dt * m_adaptation_speed);
     m_current_exposure = m_current_exposure + (target_exposure - m_current_exposure) * adaptation_factor;
     
@@ -123,3 +122,5 @@ void AutoExposurePass::cleanup_resources() {
     m_luminance_texture = 0;
     m_fbo = 0;
 }
+
+} // namespace PathTracing

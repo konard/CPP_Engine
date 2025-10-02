@@ -33,13 +33,10 @@ public:
     
     static std::unique_ptr<Scene> createEmptyScene();
     
-    void clearChanged() { m_changed = false; }
-    void markChanged() { m_changed = true; }
-
+    // Scene changed tracking
     bool hasChanged() const { return m_sceneChanged; }
     void markDirty() { m_sceneChanged = true; }
     void clearDirty() { m_sceneChanged = false; }
-
 
 private:
     std::vector<std::unique_ptr<Object>> m_objects;

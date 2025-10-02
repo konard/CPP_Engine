@@ -66,25 +66,18 @@ void PathTracingPipeline::resize(int width, int height) {
 void PathTracingPipeline::render(const Scene& scene, const MiniGPU::CameraBase& camera) {
     float start_time = static_cast<float>(glfwGetTime());
     
-    // Detect scene changes
     detect_scene_changes(scene, camera);
     
-    // Update motion vectors for temporal reprojection
     update_motion_vectors(camera);
     
-    // Progressive refinement: start with low SPP, increase over time
     determine_current_spp();
     
-    // Step 1: Path tracing (raw HDR output with noise)
     render_path_trace_pass(scene, camera);
     
-    // Step 2: Temporal accumulation (motion reprojection + blend with history)
     render_accumulation_pass(camera);
     
-    // Step 3: Denoising (optional, for low-sample previews)
     render_denoise_pass();
     
-    // Step 4: Post-processing (bloom, tonemap, DOF, auto-exposure)
     render_post_process_pass();
     
     m_frame_index++;
@@ -94,7 +87,6 @@ void PathTracingPipeline::render(const Scene& scene, const MiniGPU::CameraBase& 
 }
 
 void PathTracingPipeline::determine_current_spp() {
-    // Progressive refinement strategy
     if (m_accumulated_samples == 0) {
         // First frame after reset: quick preview
         m_current_spp = (m_config.quality == Quality::Preview) ? 1 : 
@@ -113,16 +105,12 @@ void PathTracingPipeline::determine_current_spp() {
 
 void PathTracingPipeline::render_path_trace_pass(const Scene& scene, 
                                                  const MiniGPU::CameraBase& camera) {
-    // Update scene geometry
     m_path_tracer->update_scene(scene);
     
-    // Update materials
     m_materials->upload_to_shader(m_path_tracer->get_shader());
     
-    // Update lighting
     m_lighting->upload_to_shader(m_path_tracer->get_shader());
     
-    // Trace rays (outputs HDR radiance texture)
     m_path_tracer->trace(scene, camera, m_current_spp, m_config.max_bounces, m_frame_index);
 }
 
@@ -137,7 +125,7 @@ void PathTracingPipeline::render_accumulation_pass(const MiniGPU::CameraBase& ca
 void PathTracingPipeline::render_denoise_pass() {
     if (!m_config.enable_denoise || !m_denoiser) return;
     
-    // Only denoise if we haven't converged yet (< 64 samples)
+    // Only denoise if  haven't converged  (< 64 samples)
     if (m_accumulated_samples >= 64) return;
     
     unsigned int input_texture = m_accumulator->get_accumulated_texture();

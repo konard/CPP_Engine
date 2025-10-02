@@ -85,45 +85,46 @@ void PathTracerCore::update_scene(const Scene& scene) {
     // Extract geometry from scene objects
     for (const auto& object : scene.getObjects()) {
         const auto& transform = object->getTransform();
-        Vec3 position = transform.getPosition();
-        Vec3 scale = transform.getScale();
+        Vec3 position = transform.position;  
+        Vec3 scale = transform.scale;       
         
-        // Determine primitive type based on object properties
-        std::string type = object->getTypeString();
+        // Determine primitive type
+        ObjectType type = object->getType(); 
+        const Material& mat = object->getMaterial();
         
-        if (type == "Sphere") {
+        if (type == ObjectType::Sphere) {
             SphereData sphere;
             sphere.center = position;
             sphere.radius = scale.x;
-            sphere.color = object->getColor();
-            sphere.metalness = object->getMetalness();
-            sphere.roughness = object->getRoughness();
-            sphere.ior = object->getIOR();
-            sphere.emission = object->getEmission();
-            sphere.materialType = static_cast<int>(object->getMaterialType());
+            sphere.color = mat.color;            
+            sphere.metalness = mat.metalness;    
+            sphere.roughness = mat.roughness;    
+            sphere.ior = mat.ior;                 
+            sphere.emission = mat.emission;       
+            sphere.materialType = static_cast<int>(mat.type);
             m_sphere_data.push_back(sphere);
         }
-        else if (type == "Plane") {
+        else if (type == ObjectType::Plane) {
             PlaneData plane;
             plane.position = position;
-            plane.normal = Vec3{0.0f, 1.0f, 0.0f};  // TODO: get from transform
-            plane.color = object->getColor();
-            plane.metalness = object->getMetalness();
-            plane.roughness = object->getRoughness();
-            plane.emission = object->getEmission();
-            plane.materialType = static_cast<int>(object->getMaterialType());
+            plane.normal = Vec3{0.0f, 1.0f, 0.0f};
+            plane.color = mat.color;            
+            plane.metalness = mat.metalness;   
+            plane.roughness = mat.roughness;    
+            plane.emission = mat.emission;      
+            plane.materialType = static_cast<int>(mat.type)
             m_plane_data.push_back(plane);
         }
-        else if (type == "Cube") {
+        else if (type == ObjectType::Cube) {
             CubeData cube;
             cube.position = position;
             cube.scale = scale;
-            cube.color = object->getColor();
-            cube.metalness = object->getMetalness();
-            cube.roughness = object->getRoughness();
-            cube.ior = object->getIOR();
-            cube.emission = object->getEmission();
-            cube.materialType = static_cast<int>(object->getMaterialType());
+            cube.color = mat.color;             
+            cube.metalness = mat.metalness;    
+            cube.roughness = mat.roughness;     
+            cube.ior = mat.ior;               
+            cube.emission = mat.emission;     
+            cube.materialType = static_cast<int>(mat.type);
             m_cube_data.push_back(cube);
         }
     }
@@ -131,6 +132,7 @@ void PathTracerCore::update_scene(const Scene& scene) {
     LOG_DEBUG("Scene updated: {} spheres, {} planes, {} cubes", 
               m_sphere_data.size(), m_plane_data.size(), m_cube_data.size());
 }
+
 
 void PathTracerCore::trace(const Scene& scene, 
                            const MiniGPU::CameraBase& camera,
@@ -147,7 +149,6 @@ void PathTracerCore::trace(const Scene& scene,
     
     m_shader->use();
     
-    // Upload camera
     upload_camera_uniforms(camera);
     
     // Upload scene geometry
@@ -167,7 +168,7 @@ void PathTracerCore::trace(const Scene& scene,
     m_shader->setFloat("u_time", time);
     m_shader->setInt("u_randomSeed", frame_index);
     
-    // Render fullscreen quad (fragment shader traces rays)
+    // Render fullscreen quad
     glBindVertexArray(m_quad_vao);
     glDrawArrays(GL_TRIANGLES, 0, 6);
     glBindVertexArray(0);

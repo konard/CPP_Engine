@@ -1,7 +1,5 @@
 #version 450 core
 
-// Bilateral filter for spatial denoising
-
 in vec2 v_texCoord;
 out vec4 FragColor;
 
@@ -27,10 +25,8 @@ void main() {
             vec2 offset = vec2(x, y) * u_texelSize;
             vec3 sampleColor = texture(u_inputTexture, v_texCoord + offset).rgb;
             
-            // Spatial weight (distance from center)
             float spatialWeight = gaussian(length(vec2(x, y)), u_sigma_spatial);
             
-            // Range weight (color difference)
             float colorDist = length(sampleColor - centerColor);
             float rangeWeight = gaussian(colorDist, u_sigma_range);
             
@@ -43,7 +39,6 @@ void main() {
     
     vec3 denoisedColor = sum / max(weightSum, 0.0001);
     
-    // Blend based on sample count (less denoising for more samples)
     float blendFactor = smoothstep(0.0, 64.0, float(u_sampleCount));
     vec3 finalColor = mix(denoisedColor, centerColor, blendFactor);
     

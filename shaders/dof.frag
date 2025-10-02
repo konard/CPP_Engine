@@ -1,7 +1,5 @@
 #version 450 core
 
-// Depth of Field (Circle of Confusion based)
-
 in vec2 v_texCoord;
 out vec4 FragColor;
 
@@ -10,7 +8,6 @@ uniform float u_focusDistance;
 uniform float u_aperture;
 uniform vec2 u_texelSize;
 
-// Bokeh simulation (hexagonal sampling pattern)
 const int SAMPLE_COUNT = 37;
 const vec2 BOKEH_KERNEL[37] = vec2[](
     vec2(0.0, 0.0),
@@ -29,8 +26,6 @@ const vec2 BOKEH_KERNEL[37] = vec2[](
 );
 
 void main() {
-    // Simplified DOF (no depth buffer for now)
-    // Real implementation would use depth to calculate CoC per pixel
     
     vec3 color = vec3(0.0);
     float totalWeight = 0.0;
@@ -48,7 +43,6 @@ void main() {
     
     color /= totalWeight;
     
-    // Blend based on distance from focus
     float blendFactor = 0.3; // Placeholder - would be calculated from depth
     vec3 originalColor = texture(u_inputTexture, v_texCoord).rgb;
     vec3 finalColor = mix(originalColor, color, blendFactor);

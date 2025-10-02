@@ -40,7 +40,6 @@ public:
     
     void render(const Scene& scene, const MiniGPU::CameraBase& camera);
     
-    // Output texture (LDR, ready for ImGui display)
     unsigned int get_output_texture() const;
     
     // Configuration

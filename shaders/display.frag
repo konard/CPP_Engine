@@ -27,7 +27,6 @@ vec3 Uncharted2Tonemap(vec3 x) {
     return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
 }
 
-// Reinhard Extended Tone Mapping
 vec3 ReinhardExtended(vec3 v, float maxWhite) {
     vec3 numerator = v * (1.0 + (v / (maxWhite * maxWhite)));
     return numerator / (1.0 + v);
@@ -37,12 +36,10 @@ vec3 Reinhard(vec3 v) {
     return v / (1.0 + v);
 }
 
-// sRGB gamma correction
 vec3 linearToSRGB(vec3 color) {
     return pow(color, vec3(1.0 / 2.2));
 }
 
-// Luminance calculation
 float luminance(vec3 color) {
     return dot(color, vec3(0.2126, 0.7152, 0.0722));
 }
@@ -60,13 +57,10 @@ void main() {
         avgColor = vec3(0.0);
     }
     
-    // Clamp to reasonable range
     avgColor = clamp(avgColor, vec3(0.0), vec3(100.0));
     
-    // Apply exposure
     vec3 exposedColor = avgColor * u_exposure;
     
-    // Tone mapping
     vec3 toneMapped;
     if (u_enableACES) {
         toneMapped = ACESFilmic(exposedColor);
@@ -75,11 +69,9 @@ void main() {
         float maxWhite = 4.0;
         toneMapped = ReinhardExtended(exposedColor, maxWhite);
     }
-    
-    // Gamma correction (sRGB)
+
     vec3 finalColor = linearToSRGB(toneMapped);
     
-    // Final safety clamp
     finalColor = clamp(finalColor, vec3(0.0), vec3(1.0));
     
     FragColor = vec4(finalColor, 1.0);

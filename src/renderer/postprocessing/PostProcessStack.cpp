@@ -74,25 +74,21 @@ void PostProcessStack::create_intermediate_textures() {
 void PostProcessStack::apply(unsigned int input_hdr, unsigned int output_ldr) {
     unsigned int current_input = input_hdr;
     
-    // Step 1: Auto-exposure (compute average luminance)
     if (m_auto_exposure_enabled) {
         float avg_luminance = m_auto_exposure_pass->compute_luminance(current_input);
         m_current_exposure = m_auto_exposure_pass->compute_exposure(avg_luminance);
     }
     
-    // Step 2: Bloom (extract bright areas, blur, composite)
     if (m_bloom_enabled) {
         m_bloom_pass->apply(current_input, m_intermediate_hdr);
         current_input = m_intermediate_hdr;
     }
     
-    // Step 3: DOF (depth-based blur)
     if (m_dof_enabled) {
         m_dof_pass->apply(current_input, m_intermediate_hdr);
         current_input = m_intermediate_hdr;
     }
     
-    // Step 4: Tonemap (HDR -> LDR with ACES or other tonemapper)
     m_tonemap_pass->set_exposure(m_current_exposure);
     m_tonemap_pass->set_aces_enabled(m_aces_tonemap);
     m_tonemap_pass->apply(current_input, output_ldr);

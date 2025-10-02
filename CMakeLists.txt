@@ -1,55 +1,38 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.15)
 project(MiniGPU)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# OpenGL 4.5+ required
 find_package(OpenGL REQUIRED)
+
+# GLFW
 find_package(PkgConfig)
-
-find_package(glfw3)
-if(NOT glfw3_FOUND)
-    if(PkgConfig_FOUND)
-        pkg_check_modules(GLFW3 glfw3)
-    endif()
+if(PkgConfig_FOUND)
+    pkg_check_modules(GLFW3 glfw3)
 endif()
 
-include_directories(src)
-
-if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/glad/include")
-    include_directories(third_party/glad/include)
+if(NOT GLFW3_FOUND)
+    find_package(glfw3 QUIET)
 endif()
 
-if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/imgui")
-    include_directories(third_party/imgui)
-    include_directories(third_party/imgui/backends)
-endif()
-
-if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/ImGuizmo")
-    include_directories(third_party/ImGuizmo)
-endif()
-
-if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/stb")
-    include_directories(third_party/stb)
+if(NOT glfw3_FOUND AND NOT GLFW3_FOUND)
+    message(FATAL_ERROR "GLFW not found. Please install GLFW3")
 endif()
 
 # GLAD
-set(GLAD_SOURCES "")
-if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/glad/src/glad.c")
-    set(GLAD_SOURCES third_party/glad/src/glad.c)
-elseif(EXISTS "${CMAKE_SOURCE_DIR}/third_party/glad/glad.c")
-    set(GLAD_SOURCES third_party/glad/glad.c)
-endif()
+set(GLAD_SOURCES third_party/glad/src/glad.c)
 
 # ImGui
 set(IMGUI_SOURCES "")
 if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/imgui/imgui.cpp")
     set(IMGUI_SOURCES
         third_party/imgui/imgui.cpp
-        third_party/imgui/imgui_demo.cpp
         third_party/imgui/imgui_draw.cpp
         third_party/imgui/imgui_tables.cpp
         third_party/imgui/imgui_widgets.cpp
+        third_party/imgui/imgui_demo.cpp
     )
     
     if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/imgui/backends/imgui_impl_glfw.cpp")
@@ -67,7 +50,34 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/ImGuizmo/ImGuizmo.cpp")
     set(IMGUIZMO_SOURCES third_party/ImGuizmo/ImGuizmo.cpp)
 endif()
 
-# Core
+# Intel OIDN
+set(OIDN_ROOT "${CMAKE_SOURCE_DIR}/third_party/oidn" CACHE PATH "Path to OIDN installation")
+set(OIDN_FOUND FALSE)
+
+if(EXISTS "${OIDN_ROOT}/include/OpenImageDenoise/oidn.h" OR 
+   EXISTS "${OIDN_ROOT}/include/OpenImageDenoise/oidn.hpp")
+    set(OIDN_FOUND TRUE)
+    message(STATUS "OIDN found at: ${OIDN_ROOT}")
+    
+    # OIDN include directory
+    include_directories(${OIDN_ROOT}/include)
+    
+    # OIDN library
+    if(WIN32)
+        set(OIDN_LIBRARY "${OIDN_ROOT}/lib/OpenImageDenoise.lib")
+        set(OIDN_DLL "${OIDN_ROOT}/bin/OpenImageDenoise.dll")
+    elseif(UNIX AND NOT APPLE)
+        set(OIDN_LIBRARY "${OIDN_ROOT}/lib/libOpenImageDenoise.so")
+    elseif(APPLE)
+        set(OIDN_LIBRARY "${OIDN_ROOT}/lib/libOpenImageDenoise.dylib")
+    endif()
+    
+    add_definitions(-DUSE_OIDN)
+    message(STATUS "OIDN library: ${OIDN_LIBRARY}")
+else()
+    message(WARNING "OIDN not found at ${OIDN_ROOT}. Denoising will use fallback implementation.")
+endif()
+
 set(CORE_SOURCES
     src/core/Application.cpp
     src/core/Window.cpp
@@ -76,13 +86,11 @@ set(CORE_SOURCES
     src/core/Input.cpp
 )
 
-# Module system
 set(MODULE_SYSTEM_SOURCES
     src/core/modules/Module.cpp
     src/core/modules/ModuleManager.cpp
 )
 
-# Modules
 set(MODULE_SOURCES
     src/modules/CoreModule.cpp
     src/modules/RenderingModule.cpp
@@ -91,10 +99,8 @@ set(MODULE_SOURCES
     src/modules/EditorModule.cpp
 )
 
-# Math
 file(GLOB MATH_SOURCES "src/math/*.cpp")
 
-# Renderer - base files
 set(RENDERER_BASE_SOURCES
     src/renderer/Framebuffer.cpp
     src/renderer/Renderer.cpp
@@ -102,19 +108,14 @@ set(RENDERER_BASE_SOURCES
     src/renderer/Texture.cpp
 )
 
-# Renderer - pathtracing
 file(GLOB PATHTRACING_SOURCES "src/renderer/pathtracing/*.cpp")
 
-# Renderer - accumulation
 file(GLOB ACCUMULATION_SOURCES "src/renderer/accumulation/*.cpp")
 
-# Renderer - denoising
 file(GLOB DENOISING_SOURCES "src/renderer/denoising/*.cpp")
 
-# Renderer - postprocessing
 file(GLOB POSTPROCESSING_SOURCES "src/renderer/postprocessing/*.cpp")
 
-# Combine all renderer sources
 set(RENDERER_SOURCES
     ${RENDERER_BASE_SOURCES}
     ${PATHTRACING_SOURCES}
@@ -123,15 +124,21 @@ set(RENDERER_SOURCES
     ${POSTPROCESSING_SOURCES}
 )
 
-# Scene
 file(GLOB SCENE_SOURCES "src/scene/*.cpp")
 
-# Editor
 file(GLOB EDITOR_SOURCES "src/editor/*.cpp")
 file(GLOB GUI_SOURCES "src/gui/*.cpp")
 
-# Utils
 file(GLOB UTILS_SOURCES "src/utils/*.cpp")
+
+include_directories(
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/third_party/glad/include
+    ${CMAKE_SOURCE_DIR}/third_party/imgui
+    ${CMAKE_SOURCE_DIR}/third_party/imgui/backends
+    ${CMAKE_SOURCE_DIR}/third_party/ImGuizmo
+    ${CMAKE_SOURCE_DIR}/third_party/stb
+)
 
 add_executable(${PROJECT_NAME}
     src/main.cpp
@@ -158,6 +165,28 @@ elseif(GLFW3_FOUND)
     target_include_directories(${PROJECT_NAME} PRIVATE ${GLFW3_INCLUDE_DIRS})
 endif()
 
+if(OIDN_FOUND)
+    target_link_libraries(${PROJECT_NAME} ${OIDN_LIBRARY})
+    
+    # Copy OIDN DLL on Windows
+    if(WIN32 AND EXISTS "${OIDN_DLL}")
+        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${OIDN_DLL}"
+            $<TARGET_FILE_DIR:${PROJECT_NAME}>
+        )
+        
+        # Copy TBB DLLs if they exist
+        if(EXISTS "${OIDN_ROOT}/bin/tbb12.dll")
+            add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${OIDN_ROOT}/bin/tbb12.dll"
+                $<TARGET_FILE_DIR:${PROJECT_NAME}>
+            )
+        endif()
+    endif()
+endif()
+
 if(WIN32)
     target_link_libraries(${PROJECT_NAME} 
         opengl32 gdi32 user32 kernel32 shell32
@@ -174,8 +203,8 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/shaders")
     file(COPY ${CMAKE_SOURCE_DIR}/shaders DESTINATION ${CMAKE_BINARY_DIR})
 endif()
 
-message(STATUS "=== MiniGPU Modular Build ===")
-message(STATUS "Module system: ENABLED")
+message(STATUS "=== MiniGPU Build Configuration ===")
+message(STATUS "OpenGL: 4.5+ required")
+message(STATUS "OIDN support: ${OIDN_FOUND}")
 message(STATUS "PathTracing pipeline: ENABLED")
-message(STATUS "Renderer sources found: ${RENDERER_SOURCES}")
-message(STATUS "Core modules: ${MODULE_SOURCES}")
+message(STATUS "Module system: ENABLED")

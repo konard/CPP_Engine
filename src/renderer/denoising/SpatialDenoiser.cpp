@@ -49,44 +49,56 @@ void SpatialDenoiser::load_shader() {
 
 void SpatialDenoiser::denoise(unsigned int input_texture, 
                               unsigned int output_texture,
-                              int sample_count) {
-    if (!m_denoise_shader || !m_denoise_shader->isValid()) {
-        // Fallback: copy input to output
+                              int iterations) {
+    if (!m_shader || !m_shader->isValid()) return;
+    
+    if (iterations <= 0) {
         glCopyImageSubData(input_texture, GL_TEXTURE_2D, 0, 0, 0, 0,
                           output_texture, GL_TEXTURE_2D, 0, 0, 0, 0,
                           m_width, m_height, 1);
         return;
     }
     
-    glBindFramebuffer(GL_FRAMEBUFFER, m_temp_fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, 
-                           GL_TEXTURE_2D, output_texture, 0);
-    glViewport(0, 0, m_width, m_height);
+    unsigned int ping = m_temp_textures[0];
+    unsigned int pong = m_temp_textures[1];
+    unsigned int current = input_texture;
     
-    m_denoise_shader->use();
+    for (int i = 0; i < iterations; ++i) {
+        unsigned int target = (i % 2 == 0) ? ping : pong;
+        
+        glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                              GL_TEXTURE_2D, target, 0);
+        
+        glViewport(0, 0, m_width, m_height);
+        
+        m_shader->use();
+        m_shader->setInt("u_inputTexture", 0);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, current);
+        
+        m_shader->setVec2("u_resolution", Vec2{
+            static_cast<float>(m_width),
+            static_cast<float>(m_height)
+        });
+        m_shader->setFloat("u_filterRadius", m_filter_radius);
+        
+        // Render fullscreen quad
+        glBindVertexArray(m_quad_vao);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glBindVertexArray(0);
+        
+        m_shader->unuse();
+        
+        current = target;
+    }
     
-    m_denoise_shader->setInt("u_inputTexture", 0);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, input_texture);
-    
-    // Adaptive parameters based on sample count
-    float sigma_spatial = (sample_count < 16) ? 3.0f : 2.0f;
-    float sigma_range = (sample_count < 16) ? 0.8f : 0.5f;
-    
-    m_denoise_shader->setInt("u_sampleCount", sample_count);
-    m_denoise_shader->setFloat("u_sigma_spatial", sigma_spatial);
-    m_denoise_shader->setFloat("u_sigma_range", sigma_range);
-    m_denoise_shader->setVec2("u_texelSize", Vec2{
-        1.0f / m_width, 
-        1.0f / m_height
-    });
-    
-    glBindVertexArray(m_quad_vao);
-    glDrawArrays(GL_TRIANGLES, 0, 6);
-    glBindVertexArray(0);
-    
-    m_denoise_shader->unuse();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    
+    // Copy final result to output
+    glCopyImageSubData(current, GL_TEXTURE_2D, 0, 0, 0, 0,
+                      output_texture, GL_TEXTURE_2D, 0, 0, 0, 0,
+                      m_width, m_height, 1);
 }
 
 void SpatialDenoiser::create_fullscreen_quad() {

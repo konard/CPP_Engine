@@ -225,8 +225,8 @@ void Renderer::renderOutline(const Object& object, const MiniGPU::CameraBase& ca
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     
     m_outlineShader->use();
-    m_outlineShader->setMat4("u_view", camera.getViewMatrix());
-    m_outlineShader->setMat4("u_projection", camera.getProjectionMatrix());
+    m_outlineShader->setMat4("u_view", camera.get_view_matrix());         
+    m_outlineShader->setMat4("u_projection", camera.get_projection_matrix()); 
     m_outlineShader->setVec3("u_outlineColor", color);
     m_outlineShader->setFloat("u_thickness", thickness);
     
@@ -331,9 +331,9 @@ void Renderer::renderGrid(const MiniGPU::CameraBase& camera) {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     
     m_gridShader->use();
-    m_gridShader->setMat4("u_view", camera.getViewMatrix());
-    m_gridShader->setMat4("u_projection", camera.getProjectionMatrix());
-    m_gridShader->setVec3("u_cameraPos", camera.getPosition());
+    m_gridShader->setMat4("u_view", camera.get_view_matrix());         
+    m_gridShader->setMat4("u_projection", camera.get_projection_matrix());
+    m_gridShader->setVec3("u_cameraPos", camera.get_position());      
     m_gridShader->setFloat("u_fadeDistance", 50.0f);
     
     glBindVertexArray(m_gridVAO);
@@ -352,8 +352,8 @@ void Renderer::renderWireframeMode(const Scene& scene, const MiniGPU::CameraBase
     glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
     
     m_wireframeShader->use();
-    m_wireframeShader->setMat4("u_view", camera.getViewMatrix());
-    m_wireframeShader->setMat4("u_projection", camera.getProjectionMatrix());
+    m_wireframeShader->setMat4("u_view", camera.get_view_matrix());         
+    m_wireframeShader->setMat4("u_projection", camera.get_projection_matrix()); 
     m_wireframeShader->setVec3("u_wireframeColor", Vec3{0.2f, 0.8f, 0.4f});
     
     for (const auto& object : scene.getObjects()) {
@@ -377,7 +377,7 @@ void Renderer::renderDepthMode(const Scene& scene, const MiniGPU::CameraBase& ca
 
 void Renderer::updateStats() {
     static float last_time = 0.0f;
-    float current_time = Time::time()
+    float current_time = Time::time();
     float delta = current_time - last_time;
     
     if (delta > 0.0f) {

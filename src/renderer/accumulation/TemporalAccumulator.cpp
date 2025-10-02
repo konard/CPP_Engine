@@ -151,12 +151,10 @@ void TemporalAccumulator::accumulate(unsigned int input_texture,
         static_cast<float>(m_height)
     });
     
-    // Camera matrices for reprojection
     m_accumulation_shader->setMat4("u_prevViewProj", m_prev_view_proj);
     m_accumulation_shader->setMat4("u_currViewProj", 
-        camera.getProjectionMatrix() * camera.getViewMatrix());
+        camera.get_projection_matrix() * camera.get_view_matrix()); 
     
-    // Render fullscreen quad
     glBindVertexArray(m_quad_vao);
     glDrawArrays(GL_TRIANGLES, 0, 6);
     glBindVertexArray(0);
@@ -164,28 +162,22 @@ void TemporalAccumulator::accumulate(unsigned int input_texture,
     m_accumulation_shader->unuse();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     
-    // Copy accumulated result to history for next frame
     copy_texture(m_accumulated_texture, m_history_texture);
 }
 
 float TemporalAccumulator::compute_blend_factor() const {
     if (m_sample_count == 0) return 1.0f;  // First frame: full weight
     
-    // Adaptive blending based on sample count
-    // More samples = slower blend (more history weight)
-    float alpha = 1.0f / static_cast<float>(m_sample_count + 1);
+        float alpha = 1.0f / static_cast<float>(m_sample_count + 1);
     
-    // Clamp to reasonable range
     return std::clamp(alpha, 0.05f, 1.0f);
 }
 
 void TemporalAccumulator::update_motion_vectors(const MiniGPU::CameraBase& camera) {
-    Mat4 curr_view_proj = camera.getProjectionMatrix() * camera.getViewMatrix();
+    Mat4 curr_view_proj = camera.get_projection_matrix() * camera.get_view_matrix();
     
     if (m_sample_count > 0) {
         // Compute motion vectors from previous to current frame
-        // This is simplified - in production, you'd render per-pixel motion vectors
-        // during the path tracing pass using vertex shader
     }
     
     m_prev_view_proj = curr_view_proj;

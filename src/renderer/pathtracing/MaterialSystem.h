@@ -6,12 +6,15 @@
 
 namespace PathTracing {
 
+// Forward declaration
+class Shader;
+
 enum class MaterialType {
-    Lambertian = 0,  // Diffuse
-    GGX = 1,         // Microfacet specular
-    Glass = 2,       // Dielectric
-    Subsurface = 3,  // SSS (future)
-    Emissive = 4     // Light source
+    Lambertian = 0,
+    GGX = 1,
+    Glass = 2,
+    Subsurface = 3,
+    Emissive = 4
 };
 
 struct PBRMaterial {
@@ -24,7 +27,6 @@ struct PBRMaterial {
     
     MaterialType type = MaterialType::Lambertian;
     
-    // Texture slots (future)
     int albedo_texture_id = -1;
     int normal_texture_id = -1;
     int roughness_texture_id = -1;
@@ -36,18 +38,18 @@ public:
     MaterialSystem();
     ~MaterialSystem() = default;
     
-    // Material creation
     int create_material(const PBRMaterial& material);
     void update_material(int id, const PBRMaterial& material);
     void delete_material(int id);
     
     const PBRMaterial& get_material(int id) const;
     
-    // Presets (Unreal-like material library)
+    // Presets
     int create_preset_material(const std::string& preset_name);
+    std::vector<std::string> get_preset_names() const;  // ДОБАВЛЕНО
     
     // Upload to shader
-    void upload_to_shader(class Shader* shader);
+    void upload_to_shader(Shader* shader);
     
 private:
     std::vector<PBRMaterial> m_materials;

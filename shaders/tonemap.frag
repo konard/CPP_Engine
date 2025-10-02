@@ -11,7 +11,6 @@ uniform float u_gamma;
 uniform float u_contrast;
 uniform float u_saturation;
 
-// ACES curve fit by Stephen Hill
 vec3 acesTonemap(vec3 color) {
     const float a = 2.51;
     const float b = 0.03;
@@ -28,7 +27,6 @@ vec3 reinhardTonemap(vec3 color) {
     return color / (1.0 + color);
 }
 
-// Uncharted 2 filmic tonemapping
 vec3 uncharted2Tonemap(vec3 color) {
     const float A = 0.15;
     const float B = 0.50;
@@ -40,7 +38,6 @@ vec3 uncharted2Tonemap(vec3 color) {
     return ((color * (A * color + C * B) + D * E) / (color * (A * color + B) + D * F)) - E / F;
 }
 
-// Color grading
 vec3 applyColorGrading(vec3 color) {
     // Contrast
     color = (color - 0.5) * u_contrast + 0.5;
@@ -55,7 +52,6 @@ vec3 applyColorGrading(vec3 color) {
 void main() {
     vec3 hdrColor = texture(u_hdrTexture, v_texCoord).rgb;
     
-    // Apply exposure
     hdrColor *= u_exposure;
     
     // Tonemapping
@@ -66,7 +62,6 @@ void main() {
         mapped = reinhardTonemap(hdrColor);
     }
     
-    // Color grading
     mapped = applyColorGrading(mapped);
     
     // Gamma correction

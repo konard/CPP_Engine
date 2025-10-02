@@ -6,7 +6,7 @@ out vec4 FragColor;
 uniform sampler2D u_sourceTexture;
 uniform vec2 u_texelSize;
 
-// 13-tap downsampling (better quality)
+// 13-tap downsampling 
 void main() {
     vec3 a = texture(u_sourceTexture, v_texCoord + vec2(-2.0, -2.0) * u_texelSize).rgb;
     vec3 b = texture(u_sourceTexture, v_texCoord + vec2( 0.0, -2.0) * u_texelSize).rgb;
