@@ -288,7 +288,12 @@ void PathTracingPipeline::render_denoise_pass() {
 void PathTracingPipeline::render_post_process_pass() {
     MEM_DEBUG_FUNCTION();
     
-    unsigned int input_hdr = (m_config.enable_denoise && m_accumulated_samples < 64)
+    // ✅ ФИКС: Используем denoised только если denoiser РЕАЛЬНО применялся
+    bool actually_denoised = m_config.enable_denoise && 
+                             m_accumulated_samples >= 4 &&  // denoiser требует минимум 4 samples
+                             m_accumulated_samples < 64;
+    
+    unsigned int input_hdr = actually_denoised
                             ? m_accumulator->get_denoised_texture()
                             : m_accumulator->get_accumulated_texture();
     
@@ -296,10 +301,11 @@ void PathTracingPipeline::render_post_process_pass() {
     
     MEM_DEBUG_PARAM("input_hdr_id", std::to_string(input_hdr));
     MEM_DEBUG_PARAM("output_ldr_id", std::to_string(output_ldr));
-    MEM_DEBUG_PARAM("using_denoised", m_config.enable_denoise && m_accumulated_samples < 64 ? "yes" : "no");
+    MEM_DEBUG_PARAM("using_denoised", actually_denoised ? "yes" : "no");
     
     #ifdef _DEBUG
-    LOG_DEBUG("[PIPELINE] Before PostProcess: input_hdr={}, output_ldr={}", input_hdr, output_ldr);
+    LOG_DEBUG("[PIPELINE] Before PostProcess: input_hdr={}, output_ldr={}, denoised={}", 
+              input_hdr, output_ldr, actually_denoised);
     debug::RenderDebugger::check_texture(input_hdr, "PostProcess_Input");
     debug::RenderDebugger::check_texture(output_ldr, "PostProcess_Output_Before");
     #endif
@@ -308,7 +314,6 @@ void PathTracingPipeline::render_post_process_pass() {
     m_post_process->apply(input_hdr, output_ldr);
     MEM_DEBUG_RETURN();
     
-    // ✅ ДОБАВИТЬ ДИАГНОСТИКУ ПОСЛЕ:
     #ifdef _DEBUG
     LOG_DEBUG("[PIPELINE] After PostProcess: output_ldr={}", output_ldr);
     debug::RenderDebugger::check_texture(output_ldr, "PostProcess_Output_After");
@@ -336,7 +341,7 @@ void PathTracingPipeline::update_motion_vectors(const MiniGPU::CameraBase& camer
 
 unsigned int PathTracingPipeline::get_output_texture() const {
     #ifdef _DEBUG
-    bool bypass_pipeline = true;  // УСТАНОВИТЕ false когда найдем проблему
+    bool bypass_pipeline = false;  // УСТАНОВИТЕ false когда найдем проблему
     
     if (bypass_pipeline) {
         LOG_DEBUG("[PIPELINE] 🔧 BYPASS MODE: Showing PathTracer output directly");

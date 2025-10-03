@@ -217,6 +217,24 @@ void TemporalAccumulator::reset() {
                        GL_RGBA, GL_FLOAT, zeros.data());
         glBindTexture(GL_TEXTURE_2D, 0);
     }
+    
+    // ✅ ФИКС: Очистить denoised texture
+    if (m_denoised_texture) {
+        std::vector<float> zeros(m_width * m_height * 4, 0.0f);
+        glBindTexture(GL_TEXTURE_2D, m_denoised_texture);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height,
+                       GL_RGBA, GL_FLOAT, zeros.data());
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+    
+    // ✅ ФИКС: Очистить LDR output texture
+    if (m_ldr_output_texture) {
+        std::vector<uint8_t> zeros_ldr(m_width * m_height * 4, 0);
+        glBindTexture(GL_TEXTURE_2D, m_ldr_output_texture);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height,
+                       GL_RGBA, GL_UNSIGNED_BYTE, zeros_ldr.data());
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
 }
 
 void TemporalAccumulator::increment_samples(int count) {
