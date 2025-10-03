@@ -15,9 +15,10 @@ class DenoiserInterface;
 class PostProcessStack;
 
 enum class Quality {
-    Preview,      // 1 SPP + spatial denoise (instant preview)
-    Interactive,  // 2-4 SPP + temporal accumulation (editor work)
-    Final         // 8+ SPP + OIDN (final render)
+    Preview, 
+    Interactive, 
+    High, 
+    Final
 
 };
 
