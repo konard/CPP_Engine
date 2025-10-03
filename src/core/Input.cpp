@@ -20,69 +20,76 @@ std::unordered_map<int, bool> Input::s_lastMouseButtonPressed;
 std::unordered_map<int, std::chrono::steady_clock::time_point> Input::s_lastClickTime;
 std::unordered_map<int, bool> Input::s_mouseButtonDoubleClicked;
 
-// Коллбэки GLFW
-static void scrollCallback(GLFWwindow* window, double xoffset, double yoffset) {
-    Input::s_scrollDelta = static_cast<float>(yoffset);
-}
-
-static void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods) {
-    if (action == GLFW_PRESS) {
-        Input::s_keyPressed[key] = true;
-        Input::s_keyHeld[key] = true;    } 
-    else if (action == GLFW_RELEASE) {
-        Input::s_keyHeld[key] = false;
-        Input::s_keyPressed[key] = false;
+namespace {
+    void scroll_callback([[maybe_unused]] GLFWwindow* window, 
+                        [[maybe_unused]] double xoffset, 
+                        double yoffset) {
+        Input::s_scrollDelta = static_cast<float>(yoffset);
     }
-}
 
-static void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
-    using namespace std::chrono;
-    
-    if (action == GLFW_PRESS) {
-        // Сначала проверяем двойной клик перед установкой pressed = true
-        auto now = steady_clock::now();
-        if (Input::s_lastClickTime.find(button) != Input::s_lastClickTime.end()) {
-            auto elapsed = duration_cast<duration<double>>(now - Input::s_lastClickTime[button]).count();
-            
-            if (elapsed < Input::DOUBLE_CLICK_TIME) {
-                Input::s_mouseButtonDoubleClicked[button] = true;
-            }
+    void key_callback([[maybe_unused]] GLFWwindow* window, 
+                     int key, 
+                     [[maybe_unused]] int scancode, 
+                     int action, 
+                     [[maybe_unused]] int mods) {
+        if (action == GLFW_PRESS) {
+            Input::s_keyPressed[key] = true;
+            Input::s_keyHeld[key] = true;
+        } 
+        else if (action == GLFW_RELEASE) {
+            Input::s_keyHeld[key] = false;
+            Input::s_keyPressed[key] = false;
         }
-        
-        Input::s_lastClickTime[button] = now;
-        Input::s_mouseButtonPressed[button] = true;
-    } 
-    else if (action == GLFW_RELEASE) {
-        Input::s_mouseButtonPressed[button] = false;
-        Input::s_mouseButtonReleased[button] = true;
     }
-}
 
-static void cursorPosCallback(GLFWwindow* window, double xpos, double ypos) {
-    Input::s_mousePos = Vec2{static_cast<float>(xpos), static_cast<float>(ypos)};
+    void mouse_button_callback([[maybe_unused]] GLFWwindow* window, 
+                              int button, 
+                              int action, 
+                              [[maybe_unused]] int mods) {
+        using namespace std::chrono;
+        
+        if (action == GLFW_PRESS) {
+            auto now = steady_clock::now();
+            if (Input::s_lastClickTime.find(button) != Input::s_lastClickTime.end()) {
+                auto elapsed = duration_cast<duration<double>>(now - Input::s_lastClickTime[button]).count();
+                
+                if (elapsed < Input::DOUBLE_CLICK_TIME) {
+                    Input::s_mouseButtonDoubleClicked[button] = true;
+                }
+            }
+            
+            Input::s_lastClickTime[button] = now;
+            Input::s_mouseButtonPressed[button] = true;
+        } 
+        else if (action == GLFW_RELEASE) {
+            Input::s_mouseButtonPressed[button] = false;
+            Input::s_mouseButtonReleased[button] = true;
+        }
+    }
+
+    void cursor_pos_callback([[maybe_unused]] GLFWwindow* window, double xpos, double ypos) {
+        Input::s_mousePos = Vec2{static_cast<float>(xpos), static_cast<float>(ypos)};
+    }
 }
 
 void Input::init(GLFWwindow* window) {
     s_windowHandle = window;
     
-    // Устанавливаем коллбэки
-    glfwSetScrollCallback(window, scrollCallback);
-    glfwSetKeyCallback(window, keyCallback);
-    glfwSetMouseButtonCallback(window, mouseButtonCallback);
-    glfwSetCursorPosCallback(window, cursorPosCallback);
+    glfwSetScrollCallback(window, scroll_callback);
+    glfwSetKeyCallback(window, key_callback);
+    glfwSetMouseButtonCallback(window, mouse_button_callback);
+    glfwSetCursorPosCallback(window, cursor_pos_callback);
     
-    // Инициализация начальной позиции мыши и времени
     double x, y;
     glfwGetCursorPos(window, &x, &y);
     s_mousePos = Vec2{static_cast<float>(x), static_cast<float>(y)};
     s_lastMousePos = s_mousePos;
     
-    LOG_INFO("Input system initialized with double-click time of {:.3f} seconds", DOUBLE_CLICK_TIME);
+    LOG_INFO("Input system initialized");
 }
 
 void Input::update() {
     if (!s_windowHandle) {
-        LOG_ERROR("Input::update() called before initialization");
         return;
     }
     
@@ -95,30 +102,25 @@ void Input::update() {
         s_lastMousePos = s_mousePos;
     }
     
-    // Сбрасываем флаги двойных кликов на следующем кадре после обнаружения
-    for (auto& pair : s_mouseButtonDoubleClicked) {
-        if (pair.second) {
-            LOG_DEBUG("Resetting double click flag for button {}", pair.first);
-            pair.second = false;
+    for (auto& [button, double_clicked] : s_mouseButtonDoubleClicked) {
+        if (double_clicked) {
+            double_clicked = false;
         }
     }
     
-    // Сбрасываем флаги одиночных нажатий
-    for (auto& pair : s_keyPressed) {
-        if (pair.second && s_lastKeyPressed[pair.first]) {
-            pair.second = false;
+    for (auto& [key, pressed] : s_keyPressed) {
+        if (pressed && s_lastKeyPressed[key]) {
+            pressed = false;
         }
-        s_lastKeyPressed[pair.first] = s_keyHeld[pair.first];
+        s_lastKeyPressed[key] = s_keyHeld[key];
     }
     
-    // Сбрасываем флаги отпускания кнопок мыши
-    for (auto& pair : s_mouseButtonReleased) {
-        pair.second = false;
+    for (auto& [button, released] : s_mouseButtonReleased) {
+        released = false;
     }
     
-    // Сохраняем текущее состояние кнопок мыши
-    for (auto& pair : s_mouseButtonPressed) {
-        s_lastMouseButtonPressed[pair.first] = pair.second;
+    for (auto& [button, pressed] : s_mouseButtonPressed) {
+        s_lastMouseButtonPressed[button] = pressed;
     }
 }
 
@@ -152,14 +154,12 @@ bool Input::isMouseButtonDoubleClicked(int button) {
 
 float Input::getScrollDelta() {
     float delta = s_scrollDelta;
-    if (delta != 0.0f) {
-        LOG_DEBUG("Reading scroll delta: {}", delta);
-    }
-    s_scrollDelta = 0.0f; // Сбрасываем после чтения
+    s_scrollDelta = 0.0f;
     return delta;
 }
 
 void Input::setMouseCursorEnabled(bool enabled) {
     if (!s_windowHandle) return;
-    glfwSetInputMode(s_windowHandle, GLFW_CURSOR, enabled ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
+    glfwSetInputMode(s_windowHandle, GLFW_CURSOR, 
+                     enabled ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
 }

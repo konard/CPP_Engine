@@ -1,6 +1,7 @@
 #include "renderer/accumulation/TemporalAccumulator.h"
 #include "scene/CameraBase.h"
 #include "utils/ResourceManager.h"
+#include "debug/MemoryDebugger.h"
 #include "core/Logger.h"
 #include "math/Mat4.h"
 #include <glad/glad.h>
@@ -8,12 +9,28 @@
 
 namespace PathTracing {
 
+namespace {
+    constexpr std::array<float, 24> FULLSCREEN_QUAD = {
+        -1.0f, -1.0f, 0.0f, 0.0f,
+         1.0f, -1.0f, 1.0f, 0.0f,
+         1.0f,  1.0f, 1.0f, 1.0f,
+        -1.0f, -1.0f, 0.0f, 0.0f,
+         1.0f,  1.0f, 1.0f, 1.0f,
+        -1.0f,  1.0f, 0.0f, 1.0f
+    };
+}
+
 TemporalAccumulator::TemporalAccumulator() {
+    MEM_DEBUG_INIT("TemporalAccumulator");
+    
     create_fullscreen_quad();
-    LOG_INFO("TemporalAccumulator created");
+    
+    MEM_DEBUG_RETURN();
 }
 
 TemporalAccumulator::~TemporalAccumulator() {
+    MEM_DEBUG_SHUTDOWN("TemporalAccumulator");
+    
     cleanup_resources();
     
     if (m_quad_vao) {
@@ -23,6 +40,8 @@ TemporalAccumulator::~TemporalAccumulator() {
 }
 
 void TemporalAccumulator::initialize(int width, int height) {
+    MEM_DEBUG_FUNCTION();
+    
     m_width = width;
     m_height = height;
     
@@ -31,6 +50,8 @@ void TemporalAccumulator::initialize(int width, int height) {
     load_shaders();
     
     LOG_INFO("TemporalAccumulator initialized: {}x{}", width, height);
+    
+    MEM_DEBUG_RETURN();
 }
 
 void TemporalAccumulator::resize(int width, int height) {
@@ -39,8 +60,16 @@ void TemporalAccumulator::resize(int width, int height) {
 }
 
 void TemporalAccumulator::create_textures() {
+    MEM_DEBUG_FUNCTION();
+    
+    const size_t pixel_count = m_width * m_height;
+    const std::vector<float> clear_hdr(pixel_count * 4, 0.0f);
+    const std::vector<uint8_t> clear_ldr(pixel_count * 4, 0);
+    
     // Accumulated HDR buffer
     glGenTextures(1, &m_accumulated_texture);
+    MEM_DEBUG_ALLOC(&m_accumulated_texture, pixel_count * 16, "Texture", "accumulated_hdr");
+    
     glBindTexture(GL_TEXTURE_2D, m_accumulated_texture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, m_width, m_height, 
                  0, GL_RGBA, GL_FLOAT, nullptr);
@@ -48,13 +77,13 @@ void TemporalAccumulator::create_textures() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    
-    std::vector<float> clear_data(m_width * m_height * 4, 0.0f);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height,
-                    GL_RGBA, GL_FLOAT, clear_data.data());
+                    GL_RGBA, GL_FLOAT, clear_hdr.data());
     
     // History buffer
     glGenTextures(1, &m_history_texture);
+    MEM_DEBUG_ALLOC(&m_history_texture, pixel_count * 16, "Texture", "history_hdr");
+    
     glBindTexture(GL_TEXTURE_2D, m_history_texture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, m_width, m_height, 
                  0, GL_RGBA, GL_FLOAT, nullptr);
@@ -62,11 +91,10 @@ void TemporalAccumulator::create_textures() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height,
-                    GL_RGBA, GL_FLOAT, clear_data.data());
+                    GL_RGBA, GL_FLOAT, clear_hdr.data());
     
-    // Motion vectors (RG16F: velocity_x, velocity_y)
+    // Motion vectors
     glGenTextures(1, &m_motion_vectors);
     glBindTexture(GL_TEXTURE_2D, m_motion_vectors);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16F, m_width, m_height, 
@@ -76,28 +104,31 @@ void TemporalAccumulator::create_textures() {
     
     // Denoised output
     glGenTextures(1, &m_denoised_texture);
+    MEM_DEBUG_ALLOC(&m_denoised_texture, pixel_count * 16, "Texture", "denoised_hdr");
+    
     glBindTexture(GL_TEXTURE_2D, m_denoised_texture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, m_width, m_height, 
                  0, GL_RGBA, GL_FLOAT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height,
-                    GL_RGBA, GL_FLOAT, clear_data.data());
+                    GL_RGBA, GL_FLOAT, clear_hdr.data());
     
-    // LDR output (after post-processing)
+    // LDR output
     glGenTextures(1, &m_ldr_output_texture);
+    MEM_DEBUG_ALLOC(&m_ldr_output_texture, pixel_count * 4, "Texture", "ldr_output");
+    
     glBindTexture(GL_TEXTURE_2D, m_ldr_output_texture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m_width, m_height, 
                  0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    
-    std::vector<uint8_t> clear_ldr(m_width * m_height * 4, 0);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height,
                     GL_RGBA, GL_UNSIGNED_BYTE, clear_ldr.data());
     
     glBindTexture(GL_TEXTURE_2D, 0);
+    
+    MEM_DEBUG_RETURN();
 }
 
 void TemporalAccumulator::create_framebuffers() {
@@ -130,34 +161,28 @@ void TemporalAccumulator::load_shaders() {
 void TemporalAccumulator::accumulate(unsigned int input_texture, 
                                      const MiniGPU::CameraBase& camera) {
     if (!m_accumulation_shader || !m_accumulation_shader->isValid()) {
-        LOG_ERROR("Accumulation shader invalid");
         return;
     }
     
-    // Compute temporal blend factor
-    float blend_factor = compute_blend_factor();
+    const float blend_factor = compute_blend_factor();
     
     glBindFramebuffer(GL_FRAMEBUFFER, m_accumulation_fbo);
     glViewport(0, 0, m_width, m_height);
     
     m_accumulation_shader->use();
     
-    // Current frame
     m_accumulation_shader->setInt("u_currentFrame", 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, input_texture);
     
-    // History
     m_accumulation_shader->setInt("u_historyFrame", 1);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, m_history_texture);
     
-    // Motion vectors
     m_accumulation_shader->setInt("u_motionVectors", 2);
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, m_motion_vectors);
     
-    // Parameters
     m_accumulation_shader->setFloat("u_blendFactor", blend_factor);
     m_accumulation_shader->setInt("u_sampleCount", m_sample_count);
     m_accumulation_shader->setVec2("u_resolution", Vec2{
@@ -167,7 +192,7 @@ void TemporalAccumulator::accumulate(unsigned int input_texture,
     
     m_accumulation_shader->setMat4("u_prevViewProj", m_prev_view_proj);
     m_accumulation_shader->setMat4("u_currViewProj", 
-        camera.get_projection_matrix() * camera.get_view_matrix()); 
+        camera.get_projection_matrix() * camera.get_view_matrix());
     
     glBindVertexArray(m_quad_vao);
     glDrawArrays(GL_TRIANGLES, 0, 6);
@@ -180,18 +205,19 @@ void TemporalAccumulator::accumulate(unsigned int input_texture,
 }
 
 float TemporalAccumulator::compute_blend_factor() const {
-    if (m_sample_count == 0) return 1.0f;  // First frame: full weight
+    if (m_sample_count == 0) {
+        return 1.0f;
+    }
     
-        float alpha = 1.0f / static_cast<float>(m_sample_count + 1);
-    
+    const float alpha = 1.0f / static_cast<float>(m_sample_count + 1);
     return std::clamp(alpha, 0.05f, 1.0f);
 }
 
 void TemporalAccumulator::update_motion_vectors(const MiniGPU::CameraBase& camera) {
-    Mat4 curr_view_proj = camera.get_projection_matrix() * camera.get_view_matrix();
+    const Mat4 curr_view_proj = camera.get_projection_matrix() * camera.get_view_matrix();
     
     if (m_sample_count > 0) {
-        // Compute motion vectors from previous to current frame
+        // TODO: Compute actual motion vectors
     }
     
     m_prev_view_proj = curr_view_proj;
@@ -200,41 +226,35 @@ void TemporalAccumulator::update_motion_vectors(const MiniGPU::CameraBase& camer
 void TemporalAccumulator::reset() {
     m_sample_count = 0;
     
-    // Clear accumulated buffer
+    const size_t pixel_count = m_width * m_height;
+    const std::vector<float> clear_hdr(pixel_count * 4, 0.0f);
+    const std::vector<uint8_t> clear_ldr(pixel_count * 4, 0);
+    
     if (m_accumulated_texture) {
-        std::vector<float> zeros(m_width * m_height * 4, 0.0f);
         glBindTexture(GL_TEXTURE_2D, m_accumulated_texture);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height, 
-                       GL_RGBA, GL_FLOAT, zeros.data());
-        glBindTexture(GL_TEXTURE_2D, 0);
+                       GL_RGBA, GL_FLOAT, clear_hdr.data());
     }
     
-    // Clear history
     if (m_history_texture) {
-        std::vector<float> zeros(m_width * m_height * 4, 0.0f);
         glBindTexture(GL_TEXTURE_2D, m_history_texture);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height, 
-                       GL_RGBA, GL_FLOAT, zeros.data());
-        glBindTexture(GL_TEXTURE_2D, 0);
+                       GL_RGBA, GL_FLOAT, clear_hdr.data());
     }
     
-    // ✅ ФИКС: Очистить denoised texture
     if (m_denoised_texture) {
-        std::vector<float> zeros(m_width * m_height * 4, 0.0f);
         glBindTexture(GL_TEXTURE_2D, m_denoised_texture);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height,
-                       GL_RGBA, GL_FLOAT, zeros.data());
-        glBindTexture(GL_TEXTURE_2D, 0);
+                       GL_RGBA, GL_FLOAT, clear_hdr.data());
     }
     
-    // ✅ ФИКС: Очистить LDR output texture
     if (m_ldr_output_texture) {
-        std::vector<uint8_t> zeros_ldr(m_width * m_height * 4, 0);
         glBindTexture(GL_TEXTURE_2D, m_ldr_output_texture);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height,
-                       GL_RGBA, GL_UNSIGNED_BYTE, zeros_ldr.data());
-        glBindTexture(GL_TEXTURE_2D, 0);
+                       GL_RGBA, GL_UNSIGNED_BYTE, clear_ldr.data());
     }
+    
+    glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 void TemporalAccumulator::increment_samples(int count) {
@@ -258,28 +278,19 @@ int TemporalAccumulator::get_sample_count() const {
 }
 
 void TemporalAccumulator::create_fullscreen_quad() {
-    constexpr std::array<float, 24> quad_vertices = {
-        -1.0f, -1.0f, 0.0f, 0.0f,
-         1.0f, -1.0f, 1.0f, 0.0f,
-         1.0f,  1.0f, 1.0f, 1.0f,
-        -1.0f, -1.0f, 0.0f, 0.0f,
-         1.0f,  1.0f, 1.0f, 1.0f,
-        -1.0f,  1.0f, 0.0f, 1.0f
-    };
-    
     glGenVertexArrays(1, &m_quad_vao);
     glGenBuffers(1, &m_quad_vbo);
     
     glBindVertexArray(m_quad_vao);
     glBindBuffer(GL_ARRAY_BUFFER, m_quad_vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(quad_vertices), 
-                 quad_vertices.data(), GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(FULLSCREEN_QUAD), 
+                 FULLSCREEN_QUAD.data(), GL_STATIC_DRAW);
     
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), nullptr);
     glEnableVertexAttribArray(0);
     
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), 
-                         (void*)(2 * sizeof(float)));
+                         reinterpret_cast<void*>(2 * sizeof(float)));
     glEnableVertexAttribArray(1);
     
     glBindVertexArray(0);
@@ -292,19 +303,43 @@ void TemporalAccumulator::copy_texture(unsigned int src, unsigned int dst) {
 }
 
 void TemporalAccumulator::cleanup_resources() {
-    if (m_accumulated_texture) glDeleteTextures(1, &m_accumulated_texture);
-    if (m_history_texture) glDeleteTextures(1, &m_history_texture);
-    if (m_motion_vectors) glDeleteTextures(1, &m_motion_vectors);
-    if (m_denoised_texture) glDeleteTextures(1, &m_denoised_texture);
-    if (m_ldr_output_texture) glDeleteTextures(1, &m_ldr_output_texture);
-    if (m_accumulation_fbo) glDeleteFramebuffers(1, &m_accumulation_fbo);
+    MEM_DEBUG_FUNCTION();
     
-    m_accumulated_texture = 0;
-    m_history_texture = 0;
-    m_motion_vectors = 0;
-    m_denoised_texture = 0;
-    m_ldr_output_texture = 0;
-    m_accumulation_fbo = 0;
+    if (m_accumulated_texture) {
+        MEM_DEBUG_FREE(&m_accumulated_texture);
+        glDeleteTextures(1, &m_accumulated_texture);
+        m_accumulated_texture = 0;
+    }
+    
+    if (m_history_texture) {
+        MEM_DEBUG_FREE(&m_history_texture);
+        glDeleteTextures(1, &m_history_texture);
+        m_history_texture = 0;
+    }
+    
+    if (m_motion_vectors) {
+        glDeleteTextures(1, &m_motion_vectors);
+        m_motion_vectors = 0;
+    }
+    
+    if (m_denoised_texture) {
+        MEM_DEBUG_FREE(&m_denoised_texture);
+        glDeleteTextures(1, &m_denoised_texture);
+        m_denoised_texture = 0;
+    }
+    
+    if (m_ldr_output_texture) {
+        MEM_DEBUG_FREE(&m_ldr_output_texture);
+        glDeleteTextures(1, &m_ldr_output_texture);
+        m_ldr_output_texture = 0;
+    }
+    
+    if (m_accumulation_fbo) {
+        glDeleteFramebuffers(1, &m_accumulation_fbo);
+        m_accumulation_fbo = 0;
+    }
+    
+    MEM_DEBUG_RETURN();
 }
 
 } // namespace PathTracing

@@ -6,9 +6,19 @@
 
 namespace PathTracing {
 
+namespace {
+    constexpr std::array<float, 24> FULLSCREEN_QUAD = {
+        -1.0f, -1.0f, 0.0f, 0.0f,
+         1.0f, -1.0f, 1.0f, 0.0f,
+         1.0f,  1.0f, 1.0f, 1.0f,
+        -1.0f, -1.0f, 0.0f, 0.0f,
+         1.0f,  1.0f, 1.0f, 1.0f,
+        -1.0f,  1.0f, 0.0f, 1.0f
+    };
+}
+
 TonemapPass::TonemapPass() {
     create_fullscreen_quad();
-    LOG_INFO("TonemapPass created");
 }
 
 TonemapPass::~TonemapPass() {
@@ -25,8 +35,6 @@ void TonemapPass::initialize(int width, int height) {
     
     load_shader();
     create_framebuffer();
-    
-    LOG_INFO("TonemapPass initialized: {}x{}", width, height);
 }
 
 void TonemapPass::resize(int width, int height) {
@@ -56,74 +64,29 @@ void TonemapPass::apply(unsigned int input_hdr, unsigned int output_ldr) {
         return;
     }
     
-    GLint input_width = 0;
-    glBindTexture(GL_TEXTURE_2D, input_hdr);
-    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &input_width);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    
-    if (input_width == 0 || input_width != m_width) {
-        LOG_ERROR("TonemapPass: Invalid input HDR texture (width={}, expected={})", 
-                  input_width, m_width);
-        return;
-    }
-    
-    GLint output_width = 0;
-    glBindTexture(GL_TEXTURE_2D, output_ldr);
-    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &output_width);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    
-    if (output_width == 0 || output_width != m_width) {
-        LOG_ERROR("TonemapPass: Invalid output LDR texture (width={}, expected={})", 
-                  output_width, m_width);
-        return;
-    }
-    
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                            GL_TEXTURE_2D, output_ldr, 0);
     
-    GLenum fbo_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    if (fbo_status != GL_FRAMEBUFFER_COMPLETE) {
-        LOG_ERROR("TonemapPass FBO incomplete: 0x{:X}", fbo_status);
-        
-        switch (fbo_status) {
-            case GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT:
-                LOG_ERROR("  - GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT");
-                LOG_ERROR("  - Output texture ID: {}", output_ldr);
-                GLint tex_internal_format;
-                glBindTexture(GL_TEXTURE_2D, output_ldr);
-                glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_INTERNAL_FORMAT, &tex_internal_format);
-                LOG_ERROR("  - Output texture internal format: 0x{:X}", tex_internal_format);
-                glBindTexture(GL_TEXTURE_2D, 0);
-                break;
-            case GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT:
-                LOG_ERROR("  - GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT");
-                break;
-            case GL_FRAMEBUFFER_UNSUPPORTED:
-                LOG_ERROR("  - GL_FRAMEBUFFER_UNSUPPORTED");
-                break;
-        }
-        
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        LOG_ERROR("Tonemap FBO incomplete");
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         return;
     }
     
-    GLenum draw_buffers[] = { GL_COLOR_ATTACHMENT0 };
+    const GLenum draw_buffers[] = { GL_COLOR_ATTACHMENT0 };
     glDrawBuffers(1, draw_buffers);
     
     glViewport(0, 0, m_width, m_height);
-    
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     
     m_shader->use();
     
-    // Input HDR texture
     m_shader->setInt("u_hdrTexture", 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, input_hdr);
     
-    // Parameters
     m_shader->setFloat("u_exposure", m_exposure);
     m_shader->setInt("u_useACES", m_aces_enabled ? 1 : 0);
     m_shader->setFloat("u_gamma", 2.2f);
@@ -136,11 +99,6 @@ void TonemapPass::apply(unsigned int input_hdr, unsigned int output_ldr) {
     
     m_shader->unuse();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    
-    GLenum err = glGetError();
-    if (err != GL_NO_ERROR) {
-        LOG_ERROR("OpenGL error in TonemapPass: 0x{:X}", err);
-    }
 }
 
 void TonemapPass::set_exposure(float exposure) {
@@ -160,28 +118,19 @@ bool TonemapPass::is_aces_enabled() const {
 }
 
 void TonemapPass::create_fullscreen_quad() {
-    constexpr std::array<float, 24> quad_vertices = {
-        -1.0f, -1.0f, 0.0f, 0.0f,
-         1.0f, -1.0f, 1.0f, 0.0f,
-         1.0f,  1.0f, 1.0f, 1.0f,
-        -1.0f, -1.0f, 0.0f, 0.0f,
-         1.0f,  1.0f, 1.0f, 1.0f,
-        -1.0f,  1.0f, 0.0f, 1.0f
-    };
-    
     glGenVertexArrays(1, &m_quad_vao);
     glGenBuffers(1, &m_quad_vbo);
     
     glBindVertexArray(m_quad_vao);
     glBindBuffer(GL_ARRAY_BUFFER, m_quad_vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(quad_vertices),
-                 quad_vertices.data(), GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(FULLSCREEN_QUAD),
+                 FULLSCREEN_QUAD.data(), GL_STATIC_DRAW);
     
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), nullptr);
     glEnableVertexAttribArray(0);
     
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
-                         (void*)(2 * sizeof(float)));
+                         reinterpret_cast<void*>(2 * sizeof(float)));
     glEnableVertexAttribArray(1);
     
     glBindVertexArray(0);
