@@ -1,31 +1,28 @@
 #version 450 core
 
-in vec2 TexCoord;
+in vec2 v_texCoord;
 out vec4 FragColor;
 
 uniform sampler2D u_sourceTexture;
+uniform vec2 u_texelSize;
 uniform float u_filterRadius;
 
-// Tent filter upsampling
 void main() {
-    float x = u_filterRadius;
-    float y = u_filterRadius;
+    vec4 d = u_texelSize.xyxy * vec4(-1.0, -1.0, 1.0, 1.0) * u_filterRadius;
     
-    vec3 a = texture(u_sourceTexture, TexCoord + vec2(-x,  y)).rgb;
-    vec3 b = texture(u_sourceTexture, TexCoord + vec2( 0,  y)).rgb;
-    vec3 c = texture(u_sourceTexture, TexCoord + vec2( x,  y)).rgb;
+    vec3 s = vec3(0.0);
     
-    vec3 d = texture(u_sourceTexture, TexCoord + vec2(-x,  0)).rgb;
-    vec3 e = texture(u_sourceTexture, TexCoord).rgb;
-    vec3 f = texture(u_sourceTexture, TexCoord + vec2( x,  0)).rgb;
+    s += texture(u_sourceTexture, v_texCoord + d.xy).rgb * 0.0625;
+    s += texture(u_sourceTexture, v_texCoord + d.zy).rgb * 0.0625;
+    s += texture(u_sourceTexture, v_texCoord + d.xw).rgb * 0.0625;
+    s += texture(u_sourceTexture, v_texCoord + d.zw).rgb * 0.0625;
     
-    vec3 g = texture(u_sourceTexture, TexCoord + vec2(-x, -y)).rgb;
-    vec3 h = texture(u_sourceTexture, TexCoord + vec2( 0, -y)).rgb;
-    vec3 i = texture(u_sourceTexture, TexCoord + vec2( x, -y)).rgb;
+    s += texture(u_sourceTexture, v_texCoord + vec2(d.x, 0.0)).rgb * 0.125;
+    s += texture(u_sourceTexture, v_texCoord + vec2(d.z, 0.0)).rgb * 0.125;
+    s += texture(u_sourceTexture, v_texCoord + vec2(0.0, d.y)).rgb * 0.125;
+    s += texture(u_sourceTexture, v_texCoord + vec2(0.0, d.w)).rgb * 0.125;
     
-    vec3 color = (a + c + g + i) * 0.0625 +
-                 (b + d + f + h) * 0.125 +
-                 e * 0.25;
+    s += texture(u_sourceTexture, v_texCoord).rgb * 0.25;
     
-    FragColor = vec4(color, 1.0);
+    FragColor = vec4(s, 1.0);
 }

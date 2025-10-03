@@ -12,18 +12,15 @@ enum class DenoiserType {
 
 class DenoiserInterface {
 public:
-    virtual ~DenoiserInterface();
+    virtual ~DenoiserInterface() = default;
     
     virtual void initialize(int width, int height) = 0;
     virtual void resize(int width, int height) = 0;
-    
     virtual void denoise(unsigned int input_texture, 
-                        unsigned int output_texture,
-                        int sample_count) = 0;
+                        unsigned int output_texture, 
+                        int iterations = 1) = 0;
     
-    virtual void set_aux_buffers(unsigned int albedo, 
-                                 unsigned int normals,
-                                 unsigned int depth) {}
+    virtual DenoiserType get_type() const = 0;
 };
 
 std::unique_ptr<DenoiserInterface> create_denoiser(DenoiserType type);

@@ -1,24 +1,27 @@
 #version 450 core
 
-in vec2 TexCoord;
-out vec4 FragColor;
+in vec2 v_texCoord;
+out vec2 o_motion;
 
+uniform mat4 u_currentViewProj;
 uniform mat4 u_prevViewProj;
-uniform mat4 u_currViewProj;
-uniform mat4 u_invCurrViewProj;
+uniform mat4 u_prevInvViewProj;
 
 void main() {
+    vec2 uv = v_texCoord;
     
-    vec4 clipPos = vec4(TexCoord * 2.0 - 1.0, 0.5, 1.0);
-    vec4 worldPos = u_invCurrViewProj * clipPos;
+    vec4 ndc = vec4(uv * 2.0 - 1.0, 0.5, 1.0);
+    
+    vec4 worldPos = u_prevInvViewProj * ndc;
     worldPos /= worldPos.w;
     
-    vec4 prevClipPos = u_prevViewProj * worldPos;
-    prevClipPos /= prevClipPos.w;
-    vec2 prevUV = prevClipPos.xy * 0.5 + 0.5;
+    vec4 prevClip = u_prevViewProj * worldPos;
+    prevClip /= prevClip.w;
     
-    // Motion vector
-    vec2 motion = TexCoord - prevUV;
+    vec4 currClip = u_currentViewProj * worldPos;
+    currClip /= currClip.w;
     
-    FragColor = vec4(motion, 0.0, 1.0);
+    vec2 motion = (currClip.xy - prevClip.xy) * 0.5;
+    
+    o_motion = motion;
 }

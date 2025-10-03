@@ -1,6 +1,6 @@
 #version 450 core
 
-in vec2 TexCoord;
+in vec2 v_texCoord;
 out vec4 FragColor;
 
 uniform sampler2D u_hdrTexture;
@@ -8,10 +8,10 @@ uniform sampler2D u_bloomTexture;
 uniform float u_bloomIntensity;
 
 void main() {
-    vec3 hdrColor = texture(u_hdrTexture, TexCoord).rgb;
-    vec3 bloomColor = texture(u_bloomTexture, TexCoord).rgb;
+    vec3 hdr = texture(u_hdrTexture, v_texCoord).rgb;
+    vec3 bloom = texture(u_bloomTexture, v_texCoord).rgb;
     
-    vec3 finalColor = hdrColor + bloomColor * u_bloomIntensity;
+    vec3 result = hdr + bloom * u_bloomIntensity;
     
-    FragColor = vec4(finalColor, 1.0);
+    FragColor = vec4(result, 1.0);
 }

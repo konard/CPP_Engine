@@ -20,7 +20,7 @@ public:
 
     virtual bool initialize() = 0;
     virtual void shutdown() = 0;
-    virtual void update(float dt) {}
+    virtual void update([[maybe_unused]] float dt) {}
     
     const std::string& name() const { return m_name; }
     Priority priority() const { return m_priority; }

@@ -20,7 +20,7 @@ PathTracingPipeline::PathTracingPipeline() {
     m_denoiser = create_denoiser(DenoiserType::OIDN);
     m_post_process = std::make_unique<PostProcessStack>();
     
-    LOG_INFO("PathTracingPipeline created");
+    LOG_INFO("PathTracingPipeline V2 created");
 }
 
 PathTracingPipeline::~PathTracingPipeline() = default;
@@ -38,7 +38,7 @@ void PathTracingPipeline::initialize(int width, int height) {
     
     m_post_process->initialize(width, height);
     
-    LOG_INFO("PathTracingPipeline initialized: {}x{}", width, height);
+    LOG_INFO("PathTracingPipeline V2 initialized: {}x{}", width, height);
 }
 
 void PathTracingPipeline::resize(int width, int height) {
@@ -66,34 +66,77 @@ void PathTracingPipeline::render(const Scene& scene, const MiniGPU::CameraBase& 
         return;
     }
     
-    const float start_time = static_cast<float>(glfwGetTime());
+    const float frame_start = static_cast<float>(glfwGetTime());
     
     detect_scene_changes(scene, camera);
     update_motion_vectors(camera);
-    determine_current_spp();
+    determine_sampling_strategy();
     
+    const float pt_start = static_cast<float>(glfwGetTime());
     render_path_trace_pass(scene, camera);
+    m_stats.path_trace_ms = (static_cast<float>(glfwGetTime()) - pt_start) * 1000.0f;
+    
+    const float acc_start = static_cast<float>(glfwGetTime());
     render_accumulation_pass(camera);
+    m_stats.accumulation_ms = (static_cast<float>(glfwGetTime()) - acc_start) * 1000.0f;
+    
+    const float denoise_start = static_cast<float>(glfwGetTime());
     render_denoise_pass();
+    m_stats.denoise_ms = (static_cast<float>(glfwGetTime()) - denoise_start) * 1000.0f;
+    
+    const float pp_start = static_cast<float>(glfwGetTime());
     render_post_process_pass();
+    m_stats.post_process_ms = (static_cast<float>(glfwGetTime()) - pp_start) * 1000.0f;
     
     ++m_frame_index;
     
-    const float end_time = static_cast<float>(glfwGetTime());
-    m_render_time_ms = (end_time - start_time) * 1000.0f;
+    const float frame_end = static_cast<float>(glfwGetTime());
+    m_stats.frame_time_ms = (frame_end - frame_start) * 1000.0f;
+    
+    m_stats.total_samples = m_accumulated_samples;
+    m_stats.samples_this_frame = m_current_spp;
+    m_stats.convergence = is_converged() ? 1.0f : 
+                         static_cast<float>(m_accumulated_samples) / m_config.target_spp;
 }
 
-void PathTracingPipeline::determine_current_spp() {
-    if (m_accumulated_samples == 0) {
+void PathTracingPipeline::determine_sampling_strategy() {
+    if (m_scene_changed) {
         m_current_spp = 1;
-    } else if (m_accumulated_samples < 4) {
-        m_current_spp = 1;
-    } else if (m_accumulated_samples < 16) {
-        m_current_spp = 2;
-    } else if (m_accumulated_samples < 64) {
-        m_current_spp = 4;
-    } else {
-        m_current_spp = (m_config.quality == Quality::Final) ? 8 : 4;
+        return;
+    }
+    
+    switch (m_config.quality) {
+        case Quality::Preview:
+            m_current_spp = 1;
+            break;
+            
+        case Quality::Interactive:
+            if (m_accumulated_samples < 4) {
+                m_current_spp = 1;
+            } else if (m_accumulated_samples < 16) {
+                m_current_spp = 2;
+            } else {
+                m_current_spp = 1;
+            }
+            break;
+            
+        case Quality::High:
+            if (m_accumulated_samples < 8) {
+                m_current_spp = 2;
+            } else if (m_accumulated_samples < 32) {
+                m_current_spp = 4;
+            } else {
+                m_current_spp = 2;
+            }
+            break;
+            
+        case Quality::Final:
+            if (m_accumulated_samples < 16) {
+                m_current_spp = 4;
+            } else {
+                m_current_spp = 8;
+            }
+            break;
     }
 }
 
@@ -107,6 +150,10 @@ void PathTracingPipeline::render_path_trace_pass(const Scene& scene,
 }
 
 void PathTracingPipeline::render_accumulation_pass(const MiniGPU::CameraBase& camera) {
+    if (!m_config.enable_temporal_accumulation) {
+        return;
+    }
+    
     const unsigned int radiance_texture = m_path_tracer->get_radiance_texture();
     
     m_accumulator->accumulate(radiance_texture, camera);
@@ -120,26 +167,37 @@ void PathTracingPipeline::render_denoise_pass() {
         return;
     }
     
-    if (m_accumulated_samples < 4 || m_accumulated_samples >= 64) {
+    const bool should_denoise = (m_accumulated_samples >= 2 && m_accumulated_samples < 64) ||
+                               (m_config.quality == Quality::Preview);
+    
+    if (!should_denoise) {
         return;
     }
     
     const unsigned int input_texture = m_accumulator->get_accumulated_texture();
     const unsigned int denoised_texture = m_accumulator->get_denoised_texture();
     
-    m_denoiser->denoise(input_texture, denoised_texture, m_accumulated_samples);
+    const int denoise_iterations = (m_config.quality == Quality::Preview) ? 1 : 3;
+    
+    m_denoiser->denoise(input_texture, denoised_texture, denoise_iterations);
 }
 
 void PathTracingPipeline::render_post_process_pass() {
-    const bool denoised = m_config.enable_denoise && 
-                         m_accumulated_samples >= 4 &&
-                         m_accumulated_samples < 64;
+    const bool use_denoised = m_config.enable_denoise && 
+                             m_accumulated_samples >= 2 &&
+                             m_accumulated_samples < 64;
     
-    const unsigned int input_hdr = denoised
+    const unsigned int input_hdr = use_denoised
         ? m_accumulator->get_denoised_texture()
         : m_accumulator->get_accumulated_texture();
     
     const unsigned int output_ldr = m_accumulator->get_ldr_output_texture();
+    
+    m_post_process->config().enable_bloom = m_config.enable_bloom;
+    m_post_process->config().enable_dof = m_config.enable_dof;
+    m_post_process->config().enable_auto_exposure = m_config.enable_auto_exposure;
+    m_post_process->config().enable_vignette = m_config.enable_vignette;
+    m_post_process->config().enable_chromatic_aberration = m_config.enable_chromatic_aberration;
     
     m_post_process->apply(input_hdr, output_ldr);
 }
@@ -158,6 +216,10 @@ void PathTracingPipeline::detect_scene_changes(const Scene& scene,
 }
 
 void PathTracingPipeline::update_motion_vectors(const MiniGPU::CameraBase& camera) {
+    if (!m_config.enable_temporal_accumulation) {
+        return;
+    }
+    
     m_accumulator->update_motion_vectors(camera);
 }
 
@@ -170,10 +232,6 @@ void PathTracingPipeline::set_config(const PipelineConfig& config) {
     const bool bounces_changed = (config.max_bounces != m_config.max_bounces);
     
     m_config = config;
-    
-    m_post_process->set_bloom_enabled(config.enable_bloom);
-    m_post_process->set_dof_enabled(config.enable_dof);
-    m_post_process->set_auto_exposure_enabled(config.enable_auto_exposure);
     
     if (quality_changed || bounces_changed) {
         reset_accumulation();
@@ -192,6 +250,7 @@ void PathTracingPipeline::reset_accumulation() {
     m_accumulator->reset();
     m_accumulated_samples = 0;
     m_current_spp = 1;
+    m_frame_index = 0;
 }
 
 void PathTracingPipeline::set_exposure(float exposure) {

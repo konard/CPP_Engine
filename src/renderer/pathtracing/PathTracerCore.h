@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include "math/Vec3.h"
@@ -10,6 +11,19 @@ namespace MiniGPU { class CameraBase; }
 
 namespace PathTracing {
 
+struct Tile;
+
+struct PrimitiveData {
+    Vec3 position;
+    Vec3 scale;
+    Vec3 color;
+    float metalness;
+    float roughness;
+    float ior;
+    Vec3 emission;
+    int materialType;
+};
+
 class PathTracerCore {
 public:
     PathTracerCore();
@@ -18,81 +32,42 @@ public:
     void initialize(int width, int height);
     void resize(int width, int height);
     
-    // Update scene geometry (convert Scene to GPU-friendly format)
+    void trace(const Scene& scene, const MiniGPU::CameraBase& camera,
+               int spp, int max_bounces, int frame_index);
+    
+    void trace_tile(const Scene& scene, const MiniGPU::CameraBase& camera,
+                    const Tile& tile, int spp, int max_bounces, int frame_index);
+    
     void update_scene(const Scene& scene);
     
-    // Main ray tracing pass
-    void trace(const Scene& scene, 
-              const MiniGPU::CameraBase& camera,
-              int spp, 
-              int max_bounces,
-              int frame_index);
-    
-    // Reload shaders (for live editing)
-    void reload_shaders();
-    
-    // Output
     unsigned int get_radiance_texture() const;
-    
-    // Shader access (for material/lighting upload)
     Shader* get_shader();
     
+    void reload_shaders();
+    
 private:
-    // GPU-friendly primitive data structures
-    struct SphereData {
-        Vec3 center;
-        float radius;
-        Vec3 color;
-        float metalness;
-        float roughness;
-        float ior;
-        Vec3 emission;
-        int materialType;
-    };
-    
-    struct PlaneData {
-        Vec3 position;
-        Vec3 normal;
-        Vec3 color;
-        float metalness;
-        float roughness;
-        Vec3 emission;
-        int materialType;
-    };
-    
-    struct CubeData {
-        Vec3 position;
-        Vec3 scale;
-        Vec3 color;
-        float metalness;
-        float roughness;
-        float ior;
-        Vec3 emission;
-        int materialType;
-    };
-    
     void load_shader();
     void create_resources();
-    void cleanup_resources();
     void create_fullscreen_quad();
+    void cleanup_resources();
     
-    void upload_camera_uniforms(const MiniGPU::CameraBase& camera);
-    void upload_scene_uniforms();
+    void bind_uniforms(const MiniGPU::CameraBase& camera, 
+                      int spp, int max_bounces, int frame_index);
+    
+    void render_fullscreen();
+    void render_tile_region(const Tile& tile);
     
     std::shared_ptr<Shader> m_shader;
     
-    // Textures and framebuffers
     unsigned int m_radiance_texture = 0;
     unsigned int m_fbo = 0;
     
-    // Fullscreen quad
     unsigned int m_quad_vao = 0;
     unsigned int m_quad_vbo = 0;
     
-    // Scene data (CPU-side for upload to GPU)
-    std::vector<SphereData> m_sphere_data;
-    std::vector<PlaneData> m_plane_data;
-    std::vector<CubeData> m_cube_data;
+    std::vector<PrimitiveData> m_sphere_data;
+    std::vector<PrimitiveData> m_plane_data;
+    std::vector<PrimitiveData> m_cube_data;
     
     int m_width = 0;
     int m_height = 0;

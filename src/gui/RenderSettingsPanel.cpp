@@ -1,191 +1,387 @@
 #include "gui/RenderSettingsPanel.h"
 #include "renderer/Renderer.h"
-#include <imgui.h>
+#include "renderer/pathtracing/PathTracingPipeline.h"
 
-RenderSettingsPanel::RenderSettingsPanel(Renderer* renderer)
-    : m_renderer(renderer) {
-}
+RenderSettingsPanel::RenderSettingsPanel(Renderer& renderer)
+    : m_renderer(renderer) {}
 
-void RenderSettingsPanel::show() {
-    ImGui::Begin("Render Settings");
-    
-    if (ImGui::CollapsingHeader("Render Mode", ImGuiTreeNodeFlags_DefaultOpen)) {
-        showRenderModeSection();
+void RenderSettingsPanel::render() {
+    if (ImGui::CollapsingHeader("Quality Settings", ImGuiTreeNodeFlags_DefaultOpen)) {
+        renderQualitySection();
     }
     
     if (ImGui::CollapsingHeader("Path Tracing", ImGuiTreeNodeFlags_DefaultOpen)) {
-        showPathTracingSection();
+        renderPathTracingSection();
     }
     
-    if (ImGui::CollapsingHeader("Post Processing", ImGuiTreeNodeFlags_DefaultOpen)) {
-        showPostProcessSection();
+    if (ImGui::CollapsingHeader("Optimization", ImGuiTreeNodeFlags_DefaultOpen)) {
+        renderOptimizationSection();
+    }
+    
+    if (ImGui::CollapsingHeader("Post Processing")) {
+        renderPostProcessSection();
     }
     
     if (ImGui::CollapsingHeader("Performance", ImGuiTreeNodeFlags_DefaultOpen)) {
-        showPerformanceSection();
+        renderPerformanceSection();
     }
     
-    ImGui::End();
-}
-
-void RenderSettingsPanel::showRenderModeSection() {
-    const char* modes[] = {"Path Tracing (HQ)", "Lit (Default)", "Wireframe", "Normals", "Depth"};
-    int currentMode = static_cast<int>(m_renderer->getRenderMode());
-    
-    if (ImGui::Combo("Mode", &currentMode, modes, IM_ARRAYSIZE(modes))) {
-        m_renderer->setRenderMode(static_cast<RenderMode>(currentMode));
-    }
-    
-    ImGui::Spacing();
-    
-    bool showGrid = m_renderer->getShowGrid();
-    if (ImGui::Checkbox("Show Grid", &showGrid)) {
-        m_renderer->setShowGrid(showGrid);
-    }
-}
-
-void RenderSettingsPanel::showPathTracingSection() {
-    // Quality presets
-    ImGui::Text("Quality Preset");
-    
-    const char* presets[] = {"Preview (Fast)", "Interactive", "Final (Slow)"};
-    static int selectedPreset = 1;
-    
-    if (ImGui::Combo("##preset", &selectedPreset, presets, IM_ARRAYSIZE(presets))) {
-        switch (selectedPreset) {
-            case 0: // Preview
-                m_renderer->setSamplesPerPixel(8);
-                m_renderer->setMaxBounces(4);
-                break;
-            case 1: // Interactive
-                m_renderer->setSamplesPerPixel(32);
-                m_renderer->setMaxBounces(8);
-                break;
-            case 2: // Final
-                m_renderer->setSamplesPerPixel(128);
-                m_renderer->setMaxBounces(16);
-                break;
+    if (m_showAdvanced) {
+        if (ImGui::CollapsingHeader("Debug & Visualization")) {
+            renderDebugSection();
         }
     }
     
     ImGui::Separator();
+    ImGui::Checkbox("Show Advanced Settings", &m_showAdvanced);
+}
+
+void RenderSettingsPanel::renderQualitySection() {
+    static const char* quality_names[] = {
+        "Preview (1 SPP)",
+        "Interactive (2-4 SPP)",
+        "High (8-16 SPP)",
+        "Final (32+ SPP)"
+    };
     
-    // Samples per pixel
-    int spp = m_renderer->getSamplesPerPixel();
-    if (ImGui::SliderInt("Target SPP", &spp, 1, 256)) {
-        m_renderer->setSamplesPerPixel(spp);
+    int current_quality = static_cast<int>(m_renderer.getQuality());
+    
+    if (ImGui::Combo("Quality Preset", &current_quality, quality_names, 4)) {
+        m_renderer.setQuality(static_cast<PathTracing::Quality>(current_quality));
     }
     
-    // Max bounces
-    int bounces = m_renderer->getMaxBounces();
-    if (ImGui::SliderInt("Max Bounces", &bounces, 1, 32)) {
-        m_renderer->setMaxBounces(bounces);
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip(
+            "Preview: Instant feedback, spatial denoise\n"
+            "Interactive: Real-time editing, 60+ FPS\n"
+            "High: Preview renders, 30+ FPS\n"
+            "Final: Offline quality renders"
+        );
     }
     
     ImGui::Spacing();
     
-    // Accumulation info
-    int accumulated = m_renderer->getAccumulatedSamples();
+    static const char* render_modes[] = {
+        "Path Tracing",
+        "Wireframe",
+        "Normals",
+        "Depth",
+        "Lit (Final)"
+    };
+    
+    int current_mode = static_cast<int>(m_renderer.getRenderMode());
+    
+    if (ImGui::Combo("Render Mode", &current_mode, render_modes, 5)) {
+        m_renderer.setRenderMode(static_cast<RenderMode>(current_mode));
+    }
+}
+
+void RenderSettingsPanel::renderPathTracingSection() {
+    int spp = m_renderer.getSamplesPerPixel();
+    if (ImGui::SliderInt("Target SPP", &spp, 1, 512)) {
+        m_renderer.setSamplesPerPixel(spp);
+    }
+    
+    ImGui::SameLine();
+    ImGui::TextDisabled("(?)");
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Samples per pixel - higher = cleaner but slower");
+    }
+    
+    int bounces = m_renderer.getMaxBounces();
+    if (ImGui::SliderInt("Max Bounces", &bounces, 1, 32)) {
+        m_renderer.setMaxBounces(bounces);
+    }
+    
+    ImGui::SameLine();
+    ImGui::TextDisabled("(?)");
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Light bounces - more = better GI but slower");
+    }
+    
+    ImGui::Separator();
+    
+    int accumulated = m_renderer.getAccumulatedSamples();
     ImGui::Text("Accumulated: %d / %d samples", accumulated, spp);
     
+    ImGui::ProgressBar(
+        static_cast<float>(accumulated) / spp, 
+        ImVec2(-1, 0),
+        ""
+    );
+    
     if (ImGui::Button("Reset Accumulation", ImVec2(-1, 0))) {
-        m_renderer->resetAccumulation();
+        m_renderer.resetAccumulation();
     }
     
     ImGui::Spacing();
-    ImGui::TextColored(ImVec4(0.5f, 0.7f, 1.0f, 1.0f), 
-                      "Tip: Higher values = cleaner image but slower");
+    
+    const auto& stats = m_renderer.getRenderStats();
+    float convergence = stats.convergence * 100.0f;
+    
+    ImGui::Text("Convergence: %.1f%%", convergence);
+    ImGui::ProgressBar(stats.convergence, ImVec2(-1, 0), "");
 }
 
-void RenderSettingsPanel::showPostProcessSection() {
-    // Tonemapping
+void RenderSettingsPanel::renderOptimizationSection() {
+    bool tile_rendering = m_renderer.isTileRenderingEnabled();
+    if (ImGui::Checkbox("Tile-Based Rendering", &tile_rendering)) {
+        m_renderer.setTileRendering(tile_rendering);
+    }
+    
+    ImGui::SameLine();
+    ImGui::TextDisabled("(?)");
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip(
+            "Renders scene in 64x64 tiles\n"
+            "Prioritizes high-variance areas\n"
+            "Dramatically improves responsiveness"
+        );
+    }
+    
+    if (tile_rendering) {
+        ImGui::Indent();
+        
+        const auto& stats = m_renderer.getRenderStats();
+        ImGui::Text("Active Tiles: %d", stats.active_tiles);
+        
+        if (m_showAdvanced) {
+            ImGui::Text("Avg Variance: %.5f", stats.avg_variance);
+        }
+        
+        ImGui::Unindent();
+    }
+    
+    ImGui::Spacing();
+    
+    bool adaptive_sampling = m_renderer.isAdaptiveSamplingEnabled();
+    if (ImGui::Checkbox("Adaptive Sampling", &adaptive_sampling)) {
+        m_renderer.setAdaptiveSampling(adaptive_sampling);
+    }
+    
+    ImGui::SameLine();
+    ImGui::TextDisabled("(?)");
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip(
+            "Allocates more samples to noisy areas\n"
+            "Skips converged regions\n"
+            "Improves convergence speed"
+        );
+    }
+    
+    ImGui::Spacing();
+    
+    bool temporal_accumulation = m_renderer.isTemporalAccumulationEnabled();
+    if (ImGui::Checkbox("Temporal Accumulation (TAA)", &temporal_accumulation)) {
+        m_renderer.setTemporalAccumulation(temporal_accumulation);
+    }
+    
+    ImGui::SameLine();
+    ImGui::TextDisabled("(?)");
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip(
+            "Reuses previous frame samples\n"
+            "Motion vector reprojection\n"
+            "Essential for real-time quality"
+        );
+    }
+    
+    ImGui::Spacing();
+    
+    bool fp16_buffers = m_renderer.isFP16BuffersEnabled();
+    if (ImGui::Checkbox("FP16 Buffers", &fp16_buffers)) {
+        m_renderer.setFP16Buffers(fp16_buffers);
+    }
+    
+    ImGui::SameLine();
+    ImGui::TextDisabled("(?)");
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("50% memory reduction, no visible quality loss");
+    }
+}
+
+void RenderSettingsPanel::renderPostProcessSection() {
     ImGui::Text("Tonemapping");
+    ImGui::Separator();
     
-    bool acesTonemap = m_renderer->isACESToneMapEnabled();
-    if (ImGui::Checkbox("ACES Filmic", &acesTonemap)) {
-        m_renderer->setACESToneMap(acesTonemap);
+    bool aces_tonemap = m_renderer.isACESToneMapEnabled();
+    if (ImGui::Checkbox("ACES Filmic", &aces_tonemap)) {
+        m_renderer.setACESToneMap(aces_tonemap);
     }
     
     ImGui::SameLine();
     ImGui::TextDisabled("(?)");
     if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Film-like tonemapping curve\nSimilar to Unreal Engine");
+        ImGui::SetTooltip("Film-like tonemapping (industry standard)");
     }
     
-    // Exposure
-    float exposure = m_renderer->getExposure();
+    float exposure = m_renderer.getExposure();
     if (ImGui::SliderFloat("Exposure", &exposure, 0.1f, 10.0f, "%.2f")) {
-        m_renderer->setExposure(exposure);
+        m_renderer.setExposure(exposure);
     }
     
+    ImGui::Spacing();
+    ImGui::Text("Effects");
     ImGui::Separator();
     
-    // Bloom
-    ImGui::Text("Bloom");
-    if (ImGui::Checkbox("Enable Bloom", &m_bloomEnabled)) {
-        // TODO: pass to renderer
+    bool bloom = m_renderer.isBloomEnabled();
+    if (ImGui::Checkbox("Bloom", &bloom)) {
+        m_renderer.setBloom(bloom);
     }
     
-    if (m_bloomEnabled) {
+    if (bloom && m_showAdvanced) {
         ImGui::Indent();
-        ImGui::SliderFloat("Intensity##bloom", &m_bloomIntensity, 0.0f, 1.0f);
-        ImGui::SliderFloat("Threshold##bloom", &m_bloomThreshold, 0.0f, 5.0f);
+        
+        float bloom_intensity = m_renderer.getBloomIntensity();
+        if (ImGui::SliderFloat("Intensity##bloom", &bloom_intensity, 0.0f, 1.0f)) {
+            m_renderer.setBloomIntensity(bloom_intensity);
+        }
+        
+        float bloom_threshold = m_renderer.getBloomThreshold();
+        if (ImGui::SliderFloat("Threshold##bloom", &bloom_threshold, 0.0f, 5.0f)) {
+            m_renderer.setBloomThreshold(bloom_threshold);
+        }
+        
         ImGui::Unindent();
     }
     
-    ImGui::Separator();
-    
-    // DOF
-    ImGui::Text("Depth of Field");
-    if (ImGui::Checkbox("Enable DOF", &m_dofEnabled)) {
-        // TODO: pass to renderer
+    bool dof = m_renderer.isDOFEnabled();
+    if (ImGui::Checkbox("Depth of Field", &dof)) {
+        m_renderer.setDOF(dof);
     }
     
-    if (m_dofEnabled) {
+    if (dof && m_showAdvanced) {
         ImGui::Indent();
-        ImGui::SliderFloat("Focus Distance", &m_focusDistance, 0.1f, 100.0f);
-        ImGui::SliderFloat("Aperture", &m_aperture, 0.01f, 5.0f);
+        
+        float focus_distance = m_renderer.getFocusDistance();
+        if (ImGui::SliderFloat("Focus Distance", &focus_distance, 0.1f, 100.0f)) {
+            m_renderer.setFocusDistance(focus_distance);
+        }
+        
+        float aperture = m_renderer.getAperture();
+        if (ImGui::SliderFloat("Aperture", &aperture, 0.01f, 5.0f)) {
+            m_renderer.setAperture(aperture);
+        }
+        
         ImGui::Unindent();
     }
     
+    bool auto_exposure = m_renderer.isAutoExposureEnabled();
+    if (ImGui::Checkbox("Auto Exposure", &auto_exposure)) {
+        m_renderer.setAutoExposure(auto_exposure);
+    }
+    
+    if (m_showAdvanced) {
+        bool vignette = m_renderer.isVignetteEnabled();
+        if (ImGui::Checkbox("Vignette", &vignette)) {
+            m_renderer.setVignette(vignette);
+        }
+        
+        bool chromatic_aberration = m_renderer.isChromaticAberrationEnabled();
+        if (ImGui::Checkbox("Chromatic Aberration", &chromatic_aberration)) {
+            m_renderer.setChromaticAberration(chromatic_aberration);
+        }
+    }
+    
+    ImGui::Spacing();
+    ImGui::Text("Denoising");
     ImGui::Separator();
     
-    // Auto-exposure
-    ImGui::Checkbox("Auto Exposure", &m_autoExposureEnabled);
+    bool denoise = m_renderer.isDenoiseEnabled();
+    if (ImGui::Checkbox("Enable Denoiser", &denoise)) {
+        m_renderer.setDenoise(denoise);
+    }
+    
+    if (denoise) {
+        ImGui::Indent();
+        
+        const char* denoiser_types[] = {"Spatial", "Intel OIDN"};
+        int current_denoiser = m_renderer.hasOIDN() ? 1 : 0;
+        
+        ImGui::Combo("Denoiser", &current_denoiser, denoiser_types, 2);
+        
+        if (current_denoiser == 1 && !m_renderer.hasOIDN()) {
+            ImGui::TextColored(ImVec4(1, 0.5f, 0, 1), "OIDN not available");
+        }
+        
+        ImGui::Unindent();
+    }
 }
 
-void RenderSettingsPanel::showPerformanceSection() {
-    // Stats
-    ImGui::Text("FPS: %.1f (%.2f ms)", m_renderer->getFPS(), 1000.0f / m_renderer->getFPS());
-    ImGui::Text("Draw Calls: %d", m_renderer->getDrawCalls());
+void RenderSettingsPanel::renderPerformanceSection() {
+    const auto& stats = m_renderer.getRenderStats();
+    
+    ImGui::Text("Frame Time: %.2f ms (%.1f FPS)", 
+                stats.frame_time_ms, 
+                1000.0f / stats.frame_time_ms);
     
     ImGui::Separator();
     
-    // Denoising
-    ImGui::Text("Denoising");
-    if (ImGui::Checkbox("Enable Denoise", &m_denoiseEnabled)) {
-        // TODO: pass to renderer
-    }
+    ImGui::Text("Breakdown:");
+    ImGui::Indent();
+    ImGui::Text("Path trace:   %.2f ms", stats.path_trace_ms);
+    ImGui::Text("Accumulation: %.2f ms", stats.accumulation_ms);
+    ImGui::Text("Denoise:      %.2f ms", stats.denoise_ms);
+    ImGui::Text("Post-process: %.2f ms", stats.post_process_ms);
+    ImGui::Unindent();
     
-    ImGui::SameLine();
-    ImGui::TextDisabled("(?)");
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Spatial denoising for low sample counts\nDisabled automatically after 64 samples");
-    }
+    ImGui::Separator();
     
-    const char* denoisers[] = {"None", "Spatial (Fast)", "Intel OIDN (HQ)"};
-    ImGui::Combo("Denoiser", &m_denoiserType, denoisers, IM_ARRAYSIZE(denoisers));
+    ImGui::Text("Samples this frame: %d SPP", stats.samples_this_frame);
+    ImGui::Text("Total accumulated: %d", stats.total_samples);
+    
+    if (stats.frame_time_ms > 16.6f) {
+        ImGui::TextColored(ImVec4(1, 0.5f, 0, 1), 
+                          "Warning: Frame time > 16.6ms");
+        ImGui::TextWrapped("Consider lowering quality or enabling tile rendering");
+    } else {
+        ImGui::TextColored(ImVec4(0, 1, 0, 1), "Performance: Excellent");
+    }
     
     ImGui::Spacing();
     
-    // Viewport resolution scale
-    ImGui::Text("Resolution Scale");
-    if (ImGui::SliderFloat("##resScale", &m_resolutionScale, 0.25f, 2.0f, "%.2fx")) {
-        // TODO: notify renderer to resize
+    if (ImGui::Button("Toggle Stats Overlay", ImVec2(-1, 0))) {
+        m_showDebugStats = !m_showDebugStats;
+    }
+}
+
+void RenderSettingsPanel::renderDebugSection() {
+    ImGui::Text("Visualization Modes");
+    ImGui::Separator();
+    
+    static const char* viz_modes[] = {
+        "Normal",
+        "Variance Map",
+        "Tile Priorities",
+        "Sample Count Heatmap",
+        "Motion Vectors"
+    };
+    
+    static int current_viz = 0;
+    ImGui::Combo("Visualization", &current_viz, viz_modes, 5);
+    
+    ImGui::Spacing();
+    
+    bool show_grid = m_renderer.getShowGrid();
+    if (ImGui::Checkbox("Show Grid", &show_grid)) {
+        m_renderer.setShowGrid(show_grid);
     }
     
-    if (m_resolutionScale < 1.0f) {
-        ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), 
-                          "Lower resolution = faster rendering");
+    ImGui::Spacing();
+    
+    if (ImGui::Button("Reload Shaders", ImVec2(-1, 0))) {
+        m_renderer.reloadShaders();
     }
+    
+    ImGui::Spacing();
+    
+    ImGui::Text("Memory Usage:");
+    ImGui::Indent();
+    
+    const auto& mem_stats = m_renderer.getMemoryStats();
+    ImGui::Text("Textures: %.1f MB", mem_stats.texture_memory_mb);
+    ImGui::Text("Buffers:  %.1f MB", mem_stats.buffer_memory_mb);
+    ImGui::Text("Total:    %.1f MB", mem_stats.total_memory_mb);
+    
+    ImGui::Unindent();
 }

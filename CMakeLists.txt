@@ -1,106 +1,63 @@
-cmake_minimum_required(VERSION 3.20)
-project(MiniGPU VERSION 1.0.0 LANGUAGES CXX)
+cmake_minimum_required(VERSION 3.15)
+project(MiniGPU VERSION 2.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Build type configuration
+# Build type
 if(NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Build type" FORCE)
-endif()
-
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    add_definitions(-D_DEBUG)
-    message(STATUS "Debug mode enabled")
+    set(CMAKE_BUILD_TYPE Release)
 endif()
 
 # Compiler flags
 if(MSVC)
-    add_compile_options(/W4 /WX- /permissive-)
+    add_compile_options(/W4 /permissive-)
+    add_compile_options(/fp:fast)  # Fast floating point
 else()
     add_compile_options(-Wall -Wextra -Wpedantic)
+    add_compile_options(-ffast-math)  # Fast floating point
+    
+    if(CMAKE_BUILD_TYPE STREQUAL "Release")
+        add_compile_options(-O3 -march=native)
+    endif()
 endif()
 
+# ============================================
+# DEPENDENCIES
+# ============================================
 
-# OpenGL (required)
+# OpenGL
 find_package(OpenGL REQUIRED)
 
 # GLFW
-find_package(PkgConfig)
-if(PkgConfig_FOUND)
-    pkg_check_modules(GLFW3 glfw3)
-endif()
-
-if(NOT GLFW3_FOUND)
-    find_package(glfw3 QUIET)
+find_package(glfw3 QUIET)
+if(NOT glfw3_FOUND)
+    find_package(GLFW3 QUIET)
 endif()
 
 if(NOT glfw3_FOUND AND NOT GLFW3_FOUND)
-    message(FATAL_ERROR "GLFW not found. Please install GLFW3")
+    message(FATAL_ERROR "GLFW not found")
 endif()
 
-# GLAD
-set(GLAD_SOURCES third_party/glad/src/glad.c)
+# Intel OIDN (optional but recommended)
+find_package(OpenImageDenoise QUIET)
 
-# ImGui
-set(IMGUI_DIR "${CMAKE_SOURCE_DIR}/third_party/imgui")
-if(EXISTS "${IMGUI_DIR}/imgui.cpp")
-    set(IMGUI_SOURCES
-        ${IMGUI_DIR}/imgui.cpp
-        ${IMGUI_DIR}/imgui_draw.cpp
-        ${IMGUI_DIR}/imgui_tables.cpp
-        ${IMGUI_DIR}/imgui_widgets.cpp
-        ${IMGUI_DIR}/imgui_demo.cpp
-        ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
-        ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
-    )
-else()
-    message(WARNING "ImGui not found at ${IMGUI_DIR}")
-    set(IMGUI_SOURCES "")
-endif()
-
-# ImGuizmo
-set(IMGUIZMO_DIR "${CMAKE_SOURCE_DIR}/third_party/ImGuizmo")
-if(EXISTS "${IMGUIZMO_DIR}/ImGuizmo.cpp")
-    set(IMGUIZMO_SOURCES ${IMGUIZMO_DIR}/ImGuizmo.cpp)
-else()
-    message(WARNING "ImGuizmo not found")
-    set(IMGUIZMO_SOURCES "")
-endif()
-
-
-set(OIDN_ROOT "${CMAKE_SOURCE_DIR}/third_party/oidn" CACHE PATH "Path to OIDN")
-set(OIDN_FOUND FALSE)
-
-if(EXISTS "${OIDN_ROOT}/include/OpenImageDenoise/oidn.hpp")
+if(OpenImageDenoise_FOUND)
     set(OIDN_FOUND TRUE)
-    message(STATUS "OIDN found at: ${OIDN_ROOT}")
-    
-    include_directories(${OIDN_ROOT}/include)
-    
-    if(WIN32)
-        set(OIDN_LIBRARY "${OIDN_ROOT}/lib/OpenImageDenoise.lib")
-        set(OIDN_BIN_DIR "${OIDN_ROOT}/bin")
-    elseif(UNIX AND NOT APPLE)
-        set(OIDN_LIBRARY "${OIDN_ROOT}/lib/libOpenImageDenoise.so")
-        set(OIDN_BIN_DIR "${OIDN_ROOT}/lib")
-    elseif(APPLE)
-        set(OIDN_LIBRARY "${OIDN_ROOT}/lib/libOpenImageDenoise.dylib")
-        set(OIDN_BIN_DIR "${OIDN_ROOT}/lib")
-    endif()
-    
-    if(EXISTS "${OIDN_LIBRARY}")
-        add_definitions(-DUSE_OIDN)
-        message(STATUS "OIDN library: ${OIDN_LIBRARY}")
-    else()
-        set(OIDN_FOUND FALSE)
-        message(WARNING "OIDN library not found: ${OIDN_LIBRARY}")
-    endif()
+    set(OIDN_LIBRARY OpenImageDenoise)
+    add_definitions(-DUSE_OIDN)
+    message(STATUS "OIDN found - using Intel Open Image Denoise")
+    message(STATUS "OIDN library: ${OIDN_LIBRARY}")
 else()
-    message(STATUS "OIDN not found - using fallback denoiser")
+    set(OIDN_FOUND FALSE)
+    message(STATUS "OIDN not found - using fallback spatial denoiser")
+    message(STATUS "Install OIDN for better quality: https://www.openimagedenoise.org/")
 endif()
 
+# ============================================
+# SOURCE FILES
+# ============================================
 
 # Core
 set(CORE_SOURCES
@@ -142,11 +99,38 @@ set(RENDERER_BASE_SOURCES
     src/renderer/Texture.cpp
 )
 
-# Path Tracing
-file(GLOB PATHTRACING_SOURCES "src/renderer/pathtracing/*.cpp")
-file(GLOB ACCUMULATION_SOURCES "src/renderer/accumulation/*.cpp")
-file(GLOB DENOISING_SOURCES "src/renderer/denoising/*.cpp")
-file(GLOB POSTPROCESSING_SOURCES "src/renderer/postprocessing/*.cpp")
+# Path Tracing V2
+set(PATHTRACING_SOURCES
+    src/renderer/pathtracing/PathTracingPipeline.cpp
+    src/renderer/pathtracing/PathTracerCore.cpp
+    src/renderer/pathtracing/MaterialSystem.cpp
+    src/renderer/pathtracing/LightingSystem.cpp
+    src/renderer/pathtracing/TileScheduler.cpp
+    src/renderer/pathtracing/AdaptiveSampler.cpp
+)
+
+# Temporal Accumulation
+set(ACCUMULATION_SOURCES
+    src/renderer/accumulation/TemporalAccumulator.cpp
+)
+
+# Denoising
+set(DENOISING_SOURCES
+    src/renderer/denoising/DenoiserInterface.cpp
+    src/renderer/denoising/SpatialDenoiser.cpp
+    src/renderer/denoising/OIDNDenoiser.cpp
+)
+
+# Post-Processing V2
+set(POSTPROCESSING_SOURCES
+    src/renderer/postprocessing/PostProcessStack.cpp
+    src/renderer/postprocessing/BloomPass.cpp
+    src/renderer/postprocessing/TonemapPass.cpp
+    src/renderer/postprocessing/DOFPass.cpp
+    src/renderer/postprocessing/VignettePass.cpp
+    src/renderer/postprocessing/ChromaticAberrationPass.cpp
+    src/renderer/postprocessing/AutoExposurePass.cpp
+)
 
 set(RENDERER_SOURCES
     ${RENDERER_BASE_SOURCES}
@@ -168,6 +152,29 @@ file(GLOB GUI_SOURCES "src/gui/*.cpp")
 # Utils
 file(GLOB UTILS_SOURCES "src/utils/*.cpp")
 
+# Third Party
+set(IMGUI_DIR "${CMAKE_SOURCE_DIR}/third_party/imgui")
+set(IMGUI_SOURCES
+    ${IMGUI_DIR}/imgui.cpp
+    ${IMGUI_DIR}/imgui_draw.cpp
+    ${IMGUI_DIR}/imgui_tables.cpp
+    ${IMGUI_DIR}/imgui_widgets.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
+)
+
+set(IMGUIZMO_DIR "${CMAKE_SOURCE_DIR}/third_party/ImGuizmo")
+set(IMGUIZMO_SOURCES
+    ${IMGUIZMO_DIR}/ImGuizmo.cpp
+)
+
+set(GLAD_SOURCES
+    "${CMAKE_SOURCE_DIR}/third_party/glad/src/glad.c"
+)
+
+# ============================================
+# INCLUDE DIRECTORIES
+# ============================================
 
 include_directories(
     ${CMAKE_SOURCE_DIR}/src
@@ -178,6 +185,9 @@ include_directories(
     ${CMAKE_SOURCE_DIR}/third_party/stb
 )
 
+# ============================================
+# EXECUTABLE
+# ============================================
 
 add_executable(${PROJECT_NAME}
     src/main.cpp
@@ -196,6 +206,9 @@ add_executable(${PROJECT_NAME}
     ${GLAD_SOURCES}
 )
 
+# ============================================
+# LINKING
+# ============================================
 
 target_link_libraries(${PROJECT_NAME} OpenGL::GL)
 
@@ -212,7 +225,7 @@ if(OIDN_FOUND)
     target_link_libraries(${PROJECT_NAME} ${OIDN_LIBRARY})
 endif()
 
-# Platform-specific libraries
+# Platform-specific
 if(WIN32)
     target_link_libraries(${PROJECT_NAME} 
         opengl32 gdi32 user32 kernel32 shell32
@@ -225,6 +238,18 @@ if(UNIX AND NOT APPLE)
     )
 endif()
 
+if(APPLE)
+    target_link_libraries(${PROJECT_NAME}
+        "-framework OpenGL"
+        "-framework Cocoa"
+        "-framework IOKit"
+        "-framework CoreVideo"
+    )
+endif()
+
+# ============================================
+# POST-BUILD COMMANDS
+# ============================================
 
 # Copy shaders
 if(EXISTS "${CMAKE_SOURCE_DIR}/shaders")
@@ -236,43 +261,57 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/shaders")
     )
 endif()
 
-# Copy OIDN DLLs (Windows only)
-if(WIN32 AND OIDN_FOUND)
-    file(GLOB OIDN_DLLS "${OIDN_BIN_DIR}/*.dll")
-    foreach(DLL_FILE ${OIDN_DLLS})
-        get_filename_component(DLL_NAME "${DLL_FILE}" NAME)
-        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${DLL_FILE}"
-            "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${DLL_NAME}"
-            COMMENT "Copying ${DLL_NAME}"
-        )
-    endforeach()
+# Copy assets
+if(EXISTS "${CMAKE_SOURCE_DIR}/assets")
+    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets"
+        "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets"
+        COMMENT "Copying assets to build directory"
+    )
 endif()
 
+# ============================================
+# INSTALLATION
+# ============================================
+
+install(TARGETS ${PROJECT_NAME}
+    RUNTIME DESTINATION bin
+)
+
+install(DIRECTORY shaders/
+    DESTINATION bin/shaders
+    FILES_MATCHING PATTERN "*.vert" PATTERN "*.frag" PATTERN "*.glsl"
+)
+
+if(EXISTS "${CMAKE_SOURCE_DIR}/assets")
+    install(DIRECTORY assets/
+        DESTINATION bin/assets
+    )
+endif()
+
+# ============================================
+# INFORMATION
+# ============================================
 
 message(STATUS "")
-message(STATUS "═══════════════════════════════════════")
-message(STATUS "    MiniGPU Build Configuration")
-message(STATUS "═══════════════════════════════════════")
-message(STATUS "Build Type:          ${CMAKE_BUILD_TYPE}")
-message(STATUS "Compiler:            ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
-message(STATUS "C++ Standard:        C++${CMAKE_CXX_STANDARD}")
+message(STATUS "============================================")
+message(STATUS "MiniGPU V2 - GPU Path Tracer Configuration")
+message(STATUS "============================================")
+message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
+message(STATUS "C++ Standard: C++${CMAKE_CXX_STANDARD}")
+message(STATUS "Compiler: ${CMAKE_CXX_COMPILER_ID}")
 message(STATUS "")
-message(STATUS "--- Dependencies ---")
-message(STATUS "OpenGL:              ✓ Required")
-message(STATUS "GLFW:                ${glfw3_FOUND}/${GLFW3_FOUND}")
-if(OIDN_FOUND)
-    message(STATUS "OIDN (Denoising):    ✓ ENABLED")
-else()
-    message(STATUS "OIDN (Denoising):    ✗ DISABLED (using fallback)")
-endif()
+message(STATUS "Features:")
+message(STATUS "  GLFW:  ${glfw3_FOUND}")
+message(STATUS "  OIDN:  ${OIDN_FOUND}")
 message(STATUS "")
-message(STATUS "--- Features ---")
-message(STATUS "Path Tracing:        ✓ ENABLED")
-message(STATUS "Temporal AA:         ✓ ENABLED")
-message(STATUS "Post Processing:     ✓ ENABLED")
-message(STATUS "Module System:       ✓ ENABLED")
-message(STATUS "Editor/GUI:          ✓ ENABLED")
-message(STATUS "═══════════════════════════════════════")
+message(STATUS "Optimizations:")
+message(STATUS "  Tile-based rendering:   ON")
+message(STATUS "  Adaptive sampling:      ON")
+message(STATUS "  Temporal accumulation:  ON")
+message(STATUS "  FP16 buffers:          ON")
+message(STATUS "")
+message(STATUS "Target: 60+ FPS @ 1080p")
+message(STATUS "============================================")
 message(STATUS "")

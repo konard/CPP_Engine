@@ -2,40 +2,53 @@
 #include "renderer/pathtracing/PathTracingPipeline.h"
 #include "scene/Scene.h"
 #include "scene/Object.h"
+#include "scene/CameraBase.h"
 #include "core/Logger.h"
 #include "core/Time.h"
 #include "utils/ResourceManager.h"
+#include "debug/MemoryDebugger.h"
 #include <glad/glad.h>
-#include <vector>
 
 Renderer::Renderer() {
-    LOG_INFO("Initializing Renderer");
+    MEM_DEBUG_INIT("Renderer");
+    
+    LOG_INFO("Initializing Renderer V2");
     
     m_pt_pipeline = std::make_unique<PathTracing::PathTracingPipeline>();
-    m_pt_pipeline->initialize(
-        static_cast<int>(m_viewportSize.x),
-        static_cast<int>(m_viewportSize.y)
-    );
     
     PathTracing::PipelineConfig config;
     config.quality = PathTracing::Quality::Interactive;
     config.max_bounces = 8;
     config.target_spp = 32;
+    config.enable_temporal_accumulation = true;
     config.enable_denoise = true;
     config.enable_bloom = true;
     config.enable_dof = false;
     config.enable_auto_exposure = true;
+    config.use_tile_rendering = true;
+    config.use_adaptive_sampling = true;
+    config.use_fp16_buffers = true;
+    config.variance_threshold = 0.01f;
     
     m_pt_pipeline->set_config(config);
+    
+    m_pt_pipeline->initialize(
+        static_cast<int>(m_viewportSize.x),
+        static_cast<int>(m_viewportSize.y)
+    );
     
     createGrid();
     createDisplayTexture();
     loadShaders();
     
-    LOG_INFO("Renderer initialized");
+    LOG_INFO("Renderer V2 initialized");
+    
+    MEM_DEBUG_RETURN();
 }
 
 Renderer::~Renderer() {
+    MEM_DEBUG_SHUTDOWN("Renderer");
+    
     if (m_displayTexture) glDeleteTextures(1, &m_displayTexture);
     if (m_displayFramebuffer) glDeleteFramebuffers(1, &m_displayFramebuffer);
     if (m_gridVAO) glDeleteVertexArrays(1, &m_gridVAO);
@@ -44,42 +57,17 @@ Renderer::~Renderer() {
 }
 
 void Renderer::clear() {
+    MEM_DEBUG_FUNCTION();
+    
     glClearColor(0.05f, 0.05f, 0.05f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-}
-
-void Renderer::reloadShaders() {
-    LOG_INFO("Reloading shaders");
     
-    ResourceManager::instance().clearShaders();
-    loadShaders();
-    
-    if (m_pt_pipeline) {
-        resetAccumulation();
-    }
-}
-
-void Renderer::loadShaders() {
-    m_wireframeShader = ResourceManager::instance().loadShader(
-        "wireframe",
-        "shaders/wireframe.vert",
-        "shaders/wireframe.frag"
-    );
-    
-    m_gridShader = ResourceManager::instance().loadShader(
-        "grid",
-        "shaders/grid.vert",
-        "shaders/grid.frag"
-    );
-    
-    m_outlineShader = ResourceManager::instance().loadShader(
-        "outline",
-        "shaders/outline.vert",
-        "shaders/outline.frag"
-    );
+    MEM_DEBUG_RETURN();
 }
 
 void Renderer::render(const Scene& scene, const MiniGPU::CameraBase& camera) {
+    MEM_DEBUG_FUNCTION();
+    
     clear();
     
     switch (m_renderMode) {
@@ -92,6 +80,10 @@ void Renderer::render(const Scene& scene, const MiniGPU::CameraBase& camera) {
             renderWireframeMode(scene, camera);
             break;
         
+        case RenderMode::Normals:
+            renderNormalsMode(scene, camera);
+            break;
+            
         default:
             break;
     }
@@ -101,12 +93,23 @@ void Renderer::render(const Scene& scene, const MiniGPU::CameraBase& camera) {
     }
     
     updateStats();
+    
+    MEM_DEBUG_RETURN();
 }
 
 void Renderer::setViewportSize(int width, int height) {
-    if (width <= 0 || height <= 0) return;
+    MEM_DEBUG_FUNCTION();
+    
+    if (width <= 0 || height <= 0) {
+        MEM_DEBUG_RETURN();
+        return;
+    }
+    
     if (width == static_cast<int>(m_viewportSize.x) && 
-        height == static_cast<int>(m_viewportSize.y)) return;
+        height == static_cast<int>(m_viewportSize.y)) {
+        MEM_DEBUG_RETURN();
+        return;
+    }
     
     m_viewportSize.x = static_cast<float>(width);
     m_viewportSize.y = static_cast<float>(height);
@@ -115,31 +118,46 @@ void Renderer::setViewportSize(int width, int height) {
     createDisplayTexture();
     
     LOG_INFO("Viewport resized: {}x{}", width, height);
+    
+    MEM_DEBUG_RETURN();
 }
 
 void Renderer::setRenderMode(RenderMode mode) {
     if (m_renderMode != mode) {
         m_renderMode = mode;
+        
         if (mode == RenderMode::PathTracing || mode == RenderMode::Lit) {
             resetAccumulation();
         }
+        
+        LOG_INFO("Render mode changed");
     }
 }
 
 void Renderer::setSamplesPerPixel(int spp) {
+    MEM_DEBUG_FUNCTION();
+    
     auto& config = m_pt_pipeline->config();
     if (config.target_spp != spp) {
         config.target_spp = spp;
         resetAccumulation();
+        LOG_INFO("Target SPP set to: {}", spp);
     }
+    
+    MEM_DEBUG_RETURN();
 }
 
 void Renderer::setMaxBounces(int bounces) {
+    MEM_DEBUG_FUNCTION();
+    
     auto& config = m_pt_pipeline->config();
     if (config.max_bounces != bounces) {
         config.max_bounces = bounces;
         resetAccumulation();
+        LOG_INFO("Max bounces set to: {}", bounces);
     }
+    
+    MEM_DEBUG_RETURN();
 }
 
 int Renderer::getSamplesPerPixel() const {
@@ -175,71 +193,129 @@ unsigned int Renderer::getDisplayTexture() const {
 }
 
 void Renderer::resetAccumulation() {
+    MEM_DEBUG_FUNCTION();
+    
     m_pt_pipeline->reset_accumulation();
+    LOG_INFO("Accumulation reset");
+    
+    MEM_DEBUG_RETURN();
 }
 
-void Renderer::renderSelectionOutline(const Object& object, const MiniGPU::CameraBase& camera) {
-    if (!m_outlineShader || !m_outlineShader->isValid()) return;
-    renderOutline(object, camera, Vec3{1.0f, 0.6f, 0.0f}, 3.0f);
+void Renderer::reloadShaders() {
+    MEM_DEBUG_FUNCTION();
+    
+    LOG_INFO("Reloading shaders");
+    
+    ResourceManager::instance().clearShaders();
+    loadShaders();
+    
+    if (m_pt_pipeline) {
+        resetAccumulation();
+    }
+    
+    MEM_DEBUG_RETURN();
 }
 
-void Renderer::renderHoverOutline(const Object& object, const MiniGPU::CameraBase& camera) {
-    if (!m_outlineShader || !m_outlineShader->isValid()) return;
-    renderOutline(object, camera, Vec3{0.3f, 0.7f, 1.0f}, 2.0f);
+void Renderer::loadShaders() {
+    m_wireframeShader = ResourceManager::instance().loadShader(
+        "wireframe",
+        "shaders/wireframe.vert",
+        "shaders/wireframe.frag"
+    );
+    
+    m_gridShader = ResourceManager::instance().loadShader(
+        "grid",
+        "shaders/grid.vert",
+        "shaders/grid.frag"
+    );
+    
+    m_outlineShader = ResourceManager::instance().loadShader(
+        "outline",
+        "shaders/outline.vert",
+        "shaders/outline.frag"
+    );
 }
 
-void Renderer::renderOutline(const Object& object, const MiniGPU::CameraBase& camera,
-                             const Vec3& color, float thickness) {
-    glEnable(GL_STENCIL_TEST);
-    glClear(GL_STENCIL_BUFFER_BIT);
+void Renderer::renderWireframeMode(const Scene& scene, const MiniGPU::CameraBase& camera) {
+    if (!m_wireframeShader || !m_wireframeShader->isValid()) {
+        return;
+    }
     
-    glStencilFunc(GL_ALWAYS, 1, 0xFF);
-    glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
-    glStencilMask(0xFF);
-    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+    glDisable(GL_CULL_FACE);
     
-    renderObjectGeometry(object, camera);
+    m_wireframeShader->use();
+    m_wireframeShader->setMat4("u_viewProj", 
+        camera.get_projection_matrix() * camera.get_view_matrix());
     
-    glStencilFunc(GL_NOTEQUAL, 1, 0xFF);
-    glStencilMask(0x00);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    for (const auto& object : scene.getObjects()) {
+        // Simple identity transform for now
+        Mat4 model;
+        
+        m_wireframeShader->setMat4("u_model", model);
+        m_wireframeShader->setVec3("u_color", Vec3{1.0f, 1.0f, 1.0f});
+    }
     
-    m_outlineShader->use();
-    m_outlineShader->setMat4("u_view", camera.get_view_matrix());
-    m_outlineShader->setMat4("u_projection", camera.get_projection_matrix());
-    m_outlineShader->setVec3("u_outlineColor", color);
-    m_outlineShader->setFloat("u_thickness", thickness);
+    m_wireframeShader->unuse();
     
-    renderObjectGeometry(object, camera);
-    
-    m_outlineShader->unuse();
-    glDisable(GL_STENCIL_TEST);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    glEnable(GL_CULL_FACE);
 }
 
-void Renderer::renderObjectGeometry([[maybe_unused]] const Object& object, 
-                                   [[maybe_unused]] const MiniGPU::CameraBase& camera) {
-    // TODO: Implement proper mesh rendering
+void Renderer::renderNormalsMode(const Scene&, const MiniGPU::CameraBase&) {
+    // TODO: Implement normals visualization
+}
+
+void Renderer::renderGrid(const MiniGPU::CameraBase& camera) {
+    if (!m_gridShader || !m_gridShader->isValid() || m_gridVAO == 0) {
+        return;
+    }
+    
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable(GL_DEPTH_TEST);
+    
+    m_gridShader->use();
+    m_gridShader->setMat4("u_viewProj", 
+        camera.get_projection_matrix() * camera.get_view_matrix());
+    m_gridShader->setVec3("u_cameraPos", camera.get_position());
+    
+    glBindVertexArray(m_gridVAO);
+    glDrawElements(GL_LINES, m_gridIndexCount, GL_UNSIGNED_INT, nullptr);
+    glBindVertexArray(0);
+    
+    m_gridShader->unuse();
+    
+    glEnable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+}
+
+void Renderer::renderSelectionOutline(const Object&, const MiniGPU::CameraBase&) {
+    // TODO: Implement selection outline
+}
+
+void Renderer::renderHoverOutline(const Object&, const MiniGPU::CameraBase&) {
+    // TODO: Implement hover outline
 }
 
 void Renderer::createGrid() {
     constexpr int grid_size = 20;
-    constexpr float cell_size = 1.0f;
+    constexpr float grid_spacing = 1.0f;
     
-    std::vector<float> vertices;
+    std::vector<Vec3> vertices;
     std::vector<unsigned int> indices;
     
     for (int i = -grid_size; i <= grid_size; ++i) {
-        float pos = i * cell_size;
+        float pos = i * grid_spacing;
         
-        vertices.insert(vertices.end(), {
-            pos, 0.0f, -grid_size * cell_size,
-            pos, 0.0f, grid_size * cell_size,
-            -grid_size * cell_size, 0.0f, pos,
-            grid_size * cell_size, 0.0f, pos
-        });
+        vertices.push_back(Vec3{pos, 0, -grid_size * grid_spacing});
+        vertices.push_back(Vec3{pos, 0,  grid_size * grid_spacing});
+        
+        vertices.push_back(Vec3{-grid_size * grid_spacing, 0, pos});
+        vertices.push_back(Vec3{ grid_size * grid_spacing, 0, pos});
     }
     
-    for (unsigned int i = 0; i < vertices.size() / 3; ++i) {
+    for (unsigned int i = 0; i < vertices.size(); ++i) {
         indices.push_back(i);
     }
     
@@ -248,15 +324,16 @@ void Renderer::createGrid() {
     glGenBuffers(1, &m_gridIBO);
     
     glBindVertexArray(m_gridVAO);
+    
     glBindBuffer(GL_ARRAY_BUFFER, m_gridVBO);
-    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), 
+    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(Vec3), 
                  vertices.data(), GL_STATIC_DRAW);
     
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_gridIBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int),
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), 
                  indices.data(), GL_STATIC_DRAW);
     
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vec3), nullptr);
     glEnableVertexAttribArray(0);
     
     glBindVertexArray(0);
@@ -267,94 +344,208 @@ void Renderer::createGrid() {
 void Renderer::createDisplayTexture() {
     if (m_displayTexture) {
         glDeleteTextures(1, &m_displayTexture);
+    }
+    if (m_displayFramebuffer) {
         glDeleteFramebuffers(1, &m_displayFramebuffer);
     }
     
-    int width = static_cast<int>(m_viewportSize.x);
-    int height = static_cast<int>(m_viewportSize.y);
+    const int width = static_cast<int>(m_viewportSize.x);
+    const int height = static_cast<int>(m_viewportSize.y);
     
     glGenTextures(1, &m_displayTexture);
     glBindTexture(GL_TEXTURE_2D, m_displayTexture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height,
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 
                  0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glBindTexture(GL_TEXTURE_2D, 0);
     
     glGenFramebuffers(1, &m_displayFramebuffer);
     glBindFramebuffer(GL_FRAMEBUFFER, m_displayFramebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, 
                            GL_TEXTURE_2D, m_displayTexture, 0);
     
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        LOG_ERROR("Display framebuffer incomplete");
-    }
-    
+    glBindTexture(GL_TEXTURE_2D, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void Renderer::renderGrid(const MiniGPU::CameraBase& camera) {
-    if (!m_gridVAO || m_gridIndexCount == 0) return;
-    
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    
-    m_gridShader->use();
-    m_gridShader->setMat4("u_view", camera.get_view_matrix());
-    m_gridShader->setMat4("u_projection", camera.get_projection_matrix());
-    m_gridShader->setVec3("u_cameraPos", camera.get_position());
-    m_gridShader->setFloat("u_fadeDistance", 50.0f);
-    
-    glBindVertexArray(m_gridVAO);
-    glDrawElements(GL_LINES, m_gridIndexCount, GL_UNSIGNED_INT, nullptr);
-    glBindVertexArray(0);
-    
-    m_gridShader->unuse();
-    glDisable(GL_BLEND);
-    
-    ++m_drawCalls;
-}
-
-void Renderer::renderWireframeMode(const Scene& scene, const MiniGPU::CameraBase& camera) {
-    if (!m_wireframeShader || !m_wireframeShader->isValid()) return;
-    
-    glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-    
-    m_wireframeShader->use();
-    m_wireframeShader->setMat4("u_view", camera.get_view_matrix());
-    m_wireframeShader->setMat4("u_projection", camera.get_projection_matrix());
-    m_wireframeShader->setVec3("u_wireframeColor", Vec3{0.2f, 0.8f, 0.4f});
-    
-    for (const auto& object : scene.getObjects()) {
-        Mat4 model = object->getTransform().getMatrix();
-        m_wireframeShader->setMat4("u_model", model);
-        renderObjectGeometry(*object, camera);
-        ++m_drawCalls;
-    }
-    
-    m_wireframeShader->unuse();
-    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-}
-
-void Renderer::renderNormalsMode([[maybe_unused]] const Scene& scene, 
-                                 [[maybe_unused]] const MiniGPU::CameraBase& camera) {
-    // TODO: Implement normals visualization
-}
-
-void Renderer::renderDepthMode([[maybe_unused]] const Scene& scene, 
-                               [[maybe_unused]] const MiniGPU::CameraBase& camera) {
-    // TODO: Implement depth visualization
-}
-
 void Renderer::updateStats() {
-    static float last_time = 0.0f;
-    float current_time = Time::time();
-    float delta = current_time - last_time;
+    static float last_time = Time::getTime();
+    static int frame_count = 0;
     
-    if (delta > 0.0f) {
-        m_fps = 1.0f / delta;
+    ++frame_count;
+    ++m_drawCalls;
+    
+    const float current_time = Time::getTime();
+    const float delta = current_time - last_time;
+    
+    if (delta >= 1.0f) {
+        m_fps = frame_count / delta;
+        frame_count = 0;
+        last_time = current_time;
     }
-    
-    last_time = current_time;
-    m_drawCalls = 0;
+}
+
+// V2 additions
+const PathTracing::RenderStats& Renderer::getRenderStats() const {
+    return m_pt_pipeline->get_stats();
+}
+
+void Renderer::setQuality(PathTracing::Quality quality) {
+    auto& config = m_pt_pipeline->config();
+    config.quality = quality;
+    m_pt_pipeline->set_config(config);
+    resetAccumulation();
+}
+
+PathTracing::Quality Renderer::getQuality() const {
+    return m_pt_pipeline->config().quality;
+}
+
+void Renderer::setTileRendering(bool enable) {
+    auto& config = m_pt_pipeline->config();
+    config.use_tile_rendering = enable;
+    m_pt_pipeline->set_config(config);
+    resetAccumulation();
+}
+
+bool Renderer::isTileRenderingEnabled() const {
+    return m_pt_pipeline->config().use_tile_rendering;
+}
+
+void Renderer::setAdaptiveSampling(bool enable) {
+    auto& config = m_pt_pipeline->config();
+    config.use_adaptive_sampling = enable;
+    m_pt_pipeline->set_config(config);
+}
+
+bool Renderer::isAdaptiveSamplingEnabled() const {
+    return m_pt_pipeline->config().use_adaptive_sampling;
+}
+
+void Renderer::setTemporalAccumulation(bool enable) {
+    auto& config = m_pt_pipeline->config();
+    config.enable_temporal_accumulation = enable;
+    m_pt_pipeline->set_config(config);
+}
+
+bool Renderer::isTemporalAccumulationEnabled() const {
+    return m_pt_pipeline->config().enable_temporal_accumulation;
+}
+
+void Renderer::setFP16Buffers(bool enable) {
+    auto& config = m_pt_pipeline->config();
+    config.use_fp16_buffers = enable;
+    m_pt_pipeline->set_config(config);
+}
+
+bool Renderer::isFP16BuffersEnabled() const {
+    return m_pt_pipeline->config().use_fp16_buffers;
+}
+
+void Renderer::setBloom(bool enable) {
+    auto& config = m_pt_pipeline->config();
+    config.enable_bloom = enable;
+    m_pt_pipeline->set_config(config);
+}
+
+bool Renderer::isBloomEnabled() const {
+    return m_pt_pipeline->config().enable_bloom;
+}
+
+float Renderer::getBloomIntensity() const {
+    return 0.15f; // TODO: Get from post-process stack
+}
+
+void Renderer::setBloomIntensity(float) {
+    // TODO: Set in post-process stack
+}
+
+float Renderer::getBloomThreshold() const {
+    return 1.0f; // TODO: Get from post-process stack
+}
+
+void Renderer::setBloomThreshold(float) {
+    // TODO: Set in post-process stack
+}
+
+void Renderer::setDOF(bool enable) {
+    auto& config = m_pt_pipeline->config();
+    config.enable_dof = enable;
+    m_pt_pipeline->set_config(config);
+}
+
+bool Renderer::isDOFEnabled() const {
+    return m_pt_pipeline->config().enable_dof;
+}
+
+float Renderer::getFocusDistance() const {
+    return 10.0f; // TODO: Get from DOF pass
+}
+
+void Renderer::setFocusDistance(float) {
+    // TODO: Set in DOF pass
+}
+
+float Renderer::getAperture() const {
+    return 0.5f; // TODO: Get from DOF pass
+}
+
+void Renderer::setAperture(float) {
+    // TODO: Set in DOF pass
+}
+
+void Renderer::setAutoExposure(bool enable) {
+    auto& config = m_pt_pipeline->config();
+    config.enable_auto_exposure = enable;
+    m_pt_pipeline->set_config(config);
+}
+
+bool Renderer::isAutoExposureEnabled() const {
+    return m_pt_pipeline->config().enable_auto_exposure;
+}
+
+void Renderer::setVignette(bool enable) {
+    auto& config = m_pt_pipeline->config();
+    config.enable_vignette = enable;
+    m_pt_pipeline->set_config(config);
+}
+
+bool Renderer::isVignetteEnabled() const {
+    return m_pt_pipeline->config().enable_vignette;
+}
+
+void Renderer::setChromaticAberration(bool enable) {
+    auto& config = m_pt_pipeline->config();
+    config.enable_chromatic_aberration = enable;
+    m_pt_pipeline->set_config(config);
+}
+
+bool Renderer::isChromaticAberrationEnabled() const {
+    return m_pt_pipeline->config().enable_chromatic_aberration;
+}
+
+void Renderer::setDenoise(bool enable) {
+    auto& config = m_pt_pipeline->config();
+    config.enable_denoise = enable;
+    m_pt_pipeline->set_config(config);
+}
+
+bool Renderer::isDenoiseEnabled() const {
+    return m_pt_pipeline->config().enable_denoise;
+}
+
+bool Renderer::hasOIDN() const {
+#ifdef USE_OIDN
+    return true;
+#else
+    return false;
+#endif
+}
+
+Renderer::MemoryStats Renderer::getMemoryStats() const {
+    MemoryStats stats;
+    stats.texture_memory_mb = 28.0f; // Approximate
+    stats.buffer_memory_mb = 2.0f;
+    stats.total_memory_mb = 30.0f;
+    return stats;
 }
