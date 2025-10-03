@@ -3,25 +3,31 @@
 #include "SceneOutliner.h"
 #include "DetailsPanel.h"
 #include "ContentBrowser.h"
-#include "RenderSettingsPanel.h"
 #include "ToolBar.h"
 #include "StatusBar.h"
 #include "LogWindow.h"
-#include "core/Window.h"
-#include "core/Logger.h"  
+#include "RenderSettingsPanel.h"
+#include "DeveloperPanel.h"
+#include "CommandPalette.h"
+#include "QuickSettings.h"
+#include "HotkeysPanel.h"
 #include "editor/Editor.h"
 #include "editor/TransformGizmo.h"
-#include "scene/Scene.h"
-#include "scene/CameraBase.h"
 #include "scene/Object.h"
 #include "renderer/Renderer.h"
+
+#include "core/Window.h"
+#include "core/Input.h"
+#include "core/Logger.h"
+#include <GLFW/glfw3.h>
 
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
 #include <GLFW/glfw3.h>
 
-GUI::GUI(Window& window, Editor& editor) : m_window(window), m_editor(editor) {
+GUI::GUI(Window& window, Editor& editor) 
+    : m_window(window), m_editor(editor) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -41,7 +47,13 @@ GUI::GUI(Window& window, Editor& editor) : m_window(window), m_editor(editor) {
     m_toolBar = std::make_unique<ToolBar>(m_editor);
     m_statusBar = std::make_unique<StatusBar>();
     m_logWindow = std::make_unique<LogWindow>();
+    
+    m_commandPalette = std::make_unique<CommandPalette>();
+    m_hotkeysPanel = std::make_unique<HotkeysPanel>();
+
     m_renderSettings = nullptr;
+    m_devPanel = nullptr;
+    m_quickSettings = nullptr;
     
     m_layoutConfig = LayoutConfig::UnrealStyle;
     
@@ -64,8 +76,15 @@ void GUI::update(Scene& scene, MiniGPU::CameraBase& camera, Renderer& renderer) 
     if (!m_renderSettings) {
         m_renderSettings = std::make_unique<RenderSettingsPanel>(&renderer);
     }
+    if (!m_devPanel) {
+        m_devPanel = std::make_unique<DeveloperPanel>(&renderer);
+    }
+    if (!m_quickSettings) {
+        m_quickSettings = std::make_unique<QuickSettings>(&renderer);
+    }
     
     newFrame();
+    processShortcuts();
     
     setupDockspace();
     showMenuBar();
@@ -74,14 +93,44 @@ void GUI::update(Scene& scene, MiniGPU::CameraBase& camera, Renderer& renderer) 
         m_toolBar->show(scene, camera, renderer);
     }
     
-    if (m_showViewport) m_viewport->show(scene, camera, renderer);
-    if (m_showOutliner) m_sceneOutliner->show(scene);
-    if (m_showDetails) m_detailsPanel->show(scene);
-    if (m_showContentBrowser) m_contentBrowser->show();
-    if (m_showLogger) m_logWindow->show();
+    if (m_showViewport) {
+        m_viewport->show(scene, camera, renderer);
+    }
+    
+    if (m_showOutliner) {
+        m_sceneOutliner->show(scene);
+    }
+    
+    if (m_showDetails) {
+        m_detailsPanel->show(scene);
+    }
+    
+    if (m_showContentBrowser) {
+        m_contentBrowser->show();
+    }
+    
+    if (m_showLogger) {
+        m_logWindow->show();
+    }
     
     if (m_showRenderSettings) {
         m_renderSettings->show();
+    }
+    
+    if (m_showDevPanel) {
+        m_devPanel->show(scene, camera);
+    }
+    
+    if (m_showHotkeys) {
+        m_hotkeysPanel->show();
+    }
+    
+    if (m_commandPalette) {
+        m_commandPalette->show();
+    }
+    
+    if (m_quickSettings) {
+        m_quickSettings->show();
     }
     
     if (m_showStatusBar) {
@@ -278,6 +327,7 @@ void GUI::showMenuBar() {
                 ImGui::MenuItem("Details", "Alt+3", &m_showDetails);
                 ImGui::MenuItem("Content Browser", "Alt+4", &m_showContentBrowser);
                 ImGui::MenuItem("Logger", "Alt+5", &m_showLogger);
+                ImGui::Separator();
                 ImGui::MenuItem("Render Settings", nullptr, &m_showRenderSettings);
                 ImGui::MenuItem("Tool Bar", nullptr, &m_showToolBar);
                 ImGui::MenuItem("Status Bar", nullptr, &m_showStatusBar);
@@ -325,12 +375,27 @@ void GUI::showMenuBar() {
         }
         
         if (ImGui::BeginMenu("Tools")) {
+            // Developer Tools section
+            ImGui::MenuItem("Developer Panel", "F12", &m_showDevPanel);
+            
+            if (ImGui::MenuItem("Command Palette", "Ctrl+P")) {
+                m_commandPalette->toggle();
+            }
+            
+            if (ImGui::MenuItem("Quick Settings", "Ctrl+`")) {
+                m_quickSettings->toggle();
+            }
+            
+            ImGui::Separator();
+            
+            // Shaders
             if (ImGui::MenuItem("Reload Shaders", "F5")) {
                 m_editor.getRenderer().reloadShaders();
             }
             
             ImGui::Separator();
             
+            // Editor modes
             bool isObjectMode = (m_editor.getMode() == EditorMode::Object);
             bool isEditMode = (m_editor.getMode() == EditorMode::Edit);
             bool isPlayMode = (m_editor.getMode() == EditorMode::Play);
@@ -347,6 +412,7 @@ void GUI::showMenuBar() {
             
             ImGui::Separator();
             
+            // Gizmo modes
             TransformGizmo& gizmo = m_editor.getGizmo();
             
             bool isTranslate = (gizmo.getMode() == GizmoMode::Translate);
@@ -365,6 +431,7 @@ void GUI::showMenuBar() {
             
             ImGui::Separator();
             
+            // Gizmo space
             bool isWorld = (gizmo.getSpace() == GizmoSpace::World);
             bool isLocal = (gizmo.getSpace() == GizmoSpace::Local);
             
@@ -404,9 +471,14 @@ void GUI::showMenuBar() {
         }
         
         if (ImGui::BeginMenu("Help")) {
+            ImGui::MenuItem("Keyboard Shortcuts", nullptr, &m_showHotkeys);
+            
+            ImGui::Separator();
+            
             if (ImGui::MenuItem("About")) {
                 m_showAboutModal = true;
             }
+            
             ImGui::EndMenu();
         }
         
@@ -439,6 +511,7 @@ void GUI::showMenuBar() {
     }
 }
 
+
 void GUI::showAboutDialog() {
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
@@ -469,6 +542,45 @@ void GUI::showAboutDialog() {
         ImGui::EndPopup();
     } else {
         ImGui::OpenPopup("About MiniGPU Engine");
+    }
+}
+
+void GUI::processShortcuts() {
+    ImGuiIO& io = ImGui::GetIO();
+    
+    // Command Palette - Ctrl+P
+    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_P, false)) {
+        if (m_commandPalette) {
+            m_commandPalette->toggle();
+        }
+    }
+    
+    // Quick Settings - Ctrl+` (GraveAccent)
+    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_GraveAccent, false)) {
+        if (m_quickSettings) {
+            m_quickSettings->toggle();
+        }
+    }
+    
+    // Developer Panel - F12
+    if (ImGui::IsKeyPressed(ImGuiKey_F12, false)) {
+        m_showDevPanel = !m_showDevPanel;
+    }
+    
+    if (io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_1, false)) {
+        m_showViewport = !m_showViewport;
+    }
+    if (io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_2, false)) {
+        m_showOutliner = !m_showOutliner;
+    }
+    if (io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_3, false)) {
+        m_showDetails = !m_showDetails;
+    }
+    if (io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_4, false)) {
+        m_showContentBrowser = !m_showContentBrowser;
+    }
+    if (io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_5, false)) {
+        m_showLogger = !m_showLogger;
     }
 }
 

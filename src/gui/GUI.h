@@ -1,11 +1,8 @@
 #pragma once
 
 #include <memory>
-
-// Include imgui.h directly first to properly define ImGuiID
 #include <imgui.h>
 
-// Forward declarations for our app classes
 class Window;
 class Renderer;
 class Scene;
@@ -16,7 +13,6 @@ namespace MiniGPU {
     class CameraBase;
 }
 
-// Forward declarations for ImGui docking branch
 namespace ImGui {
     IMGUI_API ImGuiID DockBuilderAddNode(ImGuiID node_id, ImGuiDockNodeFlags flags = 0);
     IMGUI_API void DockBuilderRemoveNode(ImGuiID node_id);
@@ -26,10 +22,8 @@ namespace ImGui {
     IMGUI_API void DockBuilderFinish(ImGuiID node_id);
 }
 
-// Needed for ImGui docking branch
 #define ImGuiDockNodeFlags_DockSpace ImGuiDockNodeFlags_PassthruCentralNode
 
-// Forward declarations for TransformGizmo enums
 enum class GizmoMode;
 enum class GizmoSpace;
 
@@ -41,7 +35,11 @@ class ContentBrowser;
 class ToolBar;
 class StatusBar;
 class LogWindow;
-class RenderSettingsPanel; 
+class RenderSettingsPanel;
+class DeveloperPanel;
+class CommandPalette;
+class QuickSettings;
+class HotkeysPanel;
 
 enum class ObjectType;
 
@@ -72,6 +70,7 @@ private:
     void showMenuBar();
     void showAboutDialog();
     void setupUnrealStyle();
+    void processShortcuts();
     
     void createPrimitive(ObjectType type);
     
@@ -80,6 +79,7 @@ private:
     
     LayoutConfig m_layoutConfig;
     
+    // Main panels
     std::unique_ptr<Viewport> m_viewport;
     std::unique_ptr<SceneOutliner> m_sceneOutliner;
     std::unique_ptr<DetailsPanel> m_detailsPanel;
@@ -89,14 +89,23 @@ private:
     std::unique_ptr<LogWindow> m_logWindow;
     std::unique_ptr<RenderSettingsPanel> m_renderSettings;
     
+    // Developer tools
+    std::unique_ptr<DeveloperPanel> m_devPanel;
+    std::unique_ptr<CommandPalette> m_commandPalette;
+    std::unique_ptr<QuickSettings> m_quickSettings;
+    std::unique_ptr<HotkeysPanel> m_hotkeysPanel;
+    
+    // Visibility flags
     bool m_showViewport = true;
     bool m_showOutliner = true;
     bool m_showDetails = true;
     bool m_showContentBrowser = true;
     bool m_showToolBar = true;
     bool m_showStatusBar = true;
-    bool m_showRenderSettings = true;
     bool m_showLogger = true;
+    bool m_showRenderSettings = true;
+    bool m_showDevPanel = false;
+    bool m_showHotkeys = false;
     bool m_showDemo = false;
     bool m_showAboutModal = false;
 };
