@@ -73,6 +73,7 @@ void GUI::newFrame() {
 }
 
 void GUI::update(Scene& scene, MiniGPU::CameraBase& camera, Renderer& renderer) {
+    // Lazy initialization of panels that need renderer
     if (!m_renderSettings) {
         m_renderSettings = std::make_unique<RenderSettingsPanel>(&renderer);
     }
@@ -235,6 +236,7 @@ void GUI::setupLayout(ImGuiID dockspaceId) {
             ImGui::DockBuilderDockWindow("Details", dock_main);
             ImGui::DockBuilderDockWindow("Content Browser", dock_bottom);
             ImGui::DockBuilderDockWindow("Logger", dock_bottom_right);
+            ImGui::DockBuilderDockWindow("Developer Tools", dock_bottom_right);
             break;
         }
         
@@ -248,6 +250,7 @@ void GUI::setupLayout(ImGuiID dockspaceId) {
             ImGui::DockBuilderDockWindow("Details", dock_right);
             ImGui::DockBuilderDockWindow("Content Browser", dock_bottom);
             ImGui::DockBuilderDockWindow("Logger", dock_bottom_right);
+            ImGui::DockBuilderDockWindow("Developer Tools", dock_bottom_right);
             break;
         }
         
@@ -261,6 +264,7 @@ void GUI::setupLayout(ImGuiID dockspaceId) {
             ImGui::DockBuilderDockWindow("Details", dock_bottom);
             ImGui::DockBuilderDockWindow("Logger", dock_right);
             ImGui::DockBuilderDockWindow("Content Browser", dock_left);
+            ImGui::DockBuilderDockWindow("Developer Tools", dock_right);
             break;
         }
     }
@@ -329,6 +333,7 @@ void GUI::showMenuBar() {
                 ImGui::MenuItem("Logger", "Alt+5", &m_showLogger);
                 ImGui::Separator();
                 ImGui::MenuItem("Render Settings", nullptr, &m_showRenderSettings);
+                ImGui::MenuItem("Developer Panel", "F12", &m_showDevPanel);
                 ImGui::MenuItem("Tool Bar", nullptr, &m_showToolBar);
                 ImGui::MenuItem("Status Bar", nullptr, &m_showStatusBar);
                 ImGui::EndMenu();
@@ -567,6 +572,7 @@ void GUI::processShortcuts() {
         m_showDevPanel = !m_showDevPanel;
     }
     
+    // Panel toggles
     if (io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_1, false)) {
         m_showViewport = !m_showViewport;
     }
