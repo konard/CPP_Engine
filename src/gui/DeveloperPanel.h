@@ -34,6 +34,7 @@ private:
     void show_opengl_state();
     void show_performance_profiler();
     void show_memory_usage();
+    void show_memory_debugger();  // NEW
     void show_shader_inspector();
     void show_scene_graph();
     
@@ -54,6 +55,7 @@ private:
     void copy_object_transform(const Object& obj);
     void copy_object_material(const Object& obj);
     void copy_camera_info();
+    void copy_memory_debug_log();  // NEW
     
     // Members
     Renderer* m_renderer;
@@ -66,6 +68,14 @@ private:
     bool m_showDepthAttachments = true;
     bool m_autoRefresh = true;
     bool m_showGrid = true;
+    
+    // Memory debugger state (NEW)
+    bool m_showCallStack = true;
+    bool m_showAllocations = true;
+    bool m_showGLObjects = true;
+    bool m_autoScrollCallStack = true;
+    char m_allocationFilter[256] = "";
+    char m_glObjectFilter[256] = "";
     
     // Profiling data
     std::vector<ProfileEntry> m_profileData;

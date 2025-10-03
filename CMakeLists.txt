@@ -88,9 +88,6 @@ else()
     message(STATUS "  Path tracing denoising will use fallback implementation")
 endif()
 
-# ========================================
-# Source Files
-# ========================================
 set(CORE_SOURCES
     src/core/Application.cpp
     src/core/Window.cpp
@@ -98,6 +95,11 @@ set(CORE_SOURCES
     src/core/Time.cpp
     src/core/Input.cpp
 )
+
+set(DEBUG_SOURCES
+    src/debug/MemoryDebugger.cpp
+)
+
 
 set(MODULE_SYSTEM_SOURCES
     src/core/modules/Module.cpp
@@ -139,9 +141,7 @@ file(GLOB EDITOR_SOURCES "src/editor/*.cpp")
 file(GLOB GUI_SOURCES "src/gui/*.cpp")
 file(GLOB UTILS_SOURCES "src/utils/*.cpp")
 
-# ========================================
-# Include Directories
-# ========================================
+
 include_directories(
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/third_party/glad/include
@@ -151,9 +151,7 @@ include_directories(
     ${CMAKE_SOURCE_DIR}/third_party/stb
 )
 
-# ========================================
-# Executable
-# ========================================
+
 add_executable(${PROJECT_NAME}
     src/main.cpp
     ${CORE_SOURCES}
@@ -165,14 +163,13 @@ add_executable(${PROJECT_NAME}
     ${EDITOR_SOURCES}
     ${GUI_SOURCES}
     ${UTILS_SOURCES}
+    ${DEBUG_SOURCES}  
     ${IMGUI_SOURCES}
     ${IMGUIZMO_SOURCES}
     ${GLAD_SOURCES}
 )
 
-# ========================================
-# Link Libraries
-# ========================================
+
 target_link_libraries(${PROJECT_NAME} OpenGL::GL)
 
 # GLFW
@@ -188,7 +185,6 @@ if(OIDN_FOUND)
     target_link_libraries(${PROJECT_NAME} ${OIDN_LIBRARY})
 endif()
 
-# Platform-specific libraries
 if(WIN32)
     target_link_libraries(${PROJECT_NAME} 
         opengl32 gdi32 user32 kernel32 shell32
@@ -201,9 +197,6 @@ if(UNIX AND NOT APPLE)
     )
 endif()
 
-# ========================================
-# Post-Build: Copy Resources
-# ========================================
 
 # Copy shaders
 if(EXISTS "${CMAKE_SOURCE_DIR}/shaders")
@@ -215,11 +208,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/shaders")
     )
 endif()
 
-# Copy OIDN DLLs (Windows only)
+
 if(WIN32 AND OIDN_FOUND)
     message(STATUS "Setting up OIDN DLL copy commands...")
-    
-    # Список всех необходимых DLL для OIDN
+
     set(OIDN_DLLS
         "OpenImageDenoise.dll"
         "OpenImageDenoise_core.dll"
@@ -228,7 +220,6 @@ if(WIN32 AND OIDN_FOUND)
         "tbbmalloc.dll"
     )
     
-    # Копируем каждую DLL, если она существует
     foreach(DLL_NAME ${OIDN_DLLS})
         set(DLL_PATH "${OIDN_BIN_DIR}/${DLL_NAME}")
         if(EXISTS "${DLL_PATH}")
@@ -244,8 +235,6 @@ if(WIN32 AND OIDN_FOUND)
         endif()
     endforeach()
     
-    # Дополнительно: копируем ВСЕ DLL из bin директории OIDN
-    # (на случай, если есть другие зависимости)
     file(GLOB OIDN_ALL_DLLS "${OIDN_BIN_DIR}/*.dll")
     foreach(DLL_FILE ${OIDN_ALL_DLLS})
         get_filename_component(DLL_NAME "${DLL_FILE}" NAME)
@@ -260,9 +249,7 @@ if(WIN32 AND OIDN_FOUND)
     message(STATUS "✓ OIDN DLL copy commands configured")
 endif()
 
-# ========================================
-# Build Configuration Summary
-# ========================================
+
 message(STATUS "")
 message(STATUS "═══════════════════════════════════════")
 message(STATUS "    MiniGPU Build Configuration")

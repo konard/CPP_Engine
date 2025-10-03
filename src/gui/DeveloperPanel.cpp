@@ -1,4 +1,5 @@
 #include "gui/DeveloperPanel.h"
+#include "debug/MemoryDebugger.h"
 #include "renderer/Renderer.h"
 #include "scene/Scene.h"
 #include "scene/Object.h"
@@ -776,6 +777,450 @@ void DeveloperPanel::show_scene_graph() {
             copy_camera_info();
         }
     }
+}
+
+void DeveloperPanel::show_memory_debugger() {
+    ImGui::Text("Memory Debugger & Call Tracer");
+    ImGui::SameLine();
+    
+    if (ImGui::SmallButton("Export Full Log")) {
+        copy_memory_debug_log();
+    }
+    
+    ImGui::SameLine();
+    
+    bool enabled = MemoryDebugger::instance().is_enabled();
+    if (ImGui::Checkbox("Enabled", &enabled)) {
+        MemoryDebugger::instance().set_enabled(enabled);
+    }
+    
+    ImGui::SameLine();
+    
+    if (ImGui::SmallButton("Clear All")) {
+        MemoryDebugger::instance().clear();
+    }
+    
+    ImGui::SameLine();
+    
+    if (ImGui::SmallButton("Clear Call Stack")) {
+        MemoryDebugger::instance().clear_call_stack();
+    }
+    
+    ImGui::Separator();
+    
+    // Summary statistics
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.4f, 0.8f, 1.0f, 1.0f));
+    ImGui::Text("Memory Summary:");
+    ImGui::PopStyleColor();
+    
+    auto& debugger = MemoryDebugger::instance();
+    
+    ImGui::Columns(4, "memsummary", false);
+    
+    ImGui::Text("Total Allocated:");
+    ImGui::NextColumn();
+    size_t total_alloc = debugger.get_total_allocated();
+    ImGui::Text("%.2f MB", total_alloc / (1024.0f * 1024.0f));
+    ImGui::NextColumn();
+    
+    ImGui::Text("Total Freed:");
+    ImGui::NextColumn();
+    size_t total_freed = debugger.get_total_deallocated();
+    ImGui::Text("%.2f MB", total_freed / (1024.0f * 1024.0f));
+    ImGui::NextColumn();
+    
+    ImGui::Columns(1);
+    
+    ImGui::Separator();
+    
+    ImGui::Text("Current Usage:");
+    ImGui::SameLine();
+    size_t current = debugger.get_current_usage();
+    ImGui::TextColored(
+        current > 100 * 1024 * 1024 ? ImVec4(1.0f, 0.3f, 0.3f, 1.0f) : ImVec4(0.0f, 1.0f, 0.0f, 1.0f),
+        "%.2f MB", current / (1024.0f * 1024.0f)
+    );
+    
+    ImGui::SameLine();
+    ImGui::Text("| Allocations: %d | Deallocations: %d",
+                debugger.get_allocation_count(),
+                debugger.get_deallocation_count());
+    
+    ImGui::Separator();
+    ImGui::Spacing();
+    
+    // Sub-tabs for different views
+    if (ImGui::BeginTabBar("MemDebugTabs")) {
+        
+        // ==================== CALL STACK TAB ====================
+        if (ImGui::BeginTabItem("Call Stack")) {
+            ImGui::Checkbox("Auto-scroll", &m_autoScrollCallStack);
+            ImGui::SameLine();
+            
+            if (ImGui::SmallButton("Copy Call Stack")) {
+                std::string log;
+                for (const auto& entry : debugger.get_call_stack()) {
+                    std::string indent(entry.depth * 2, ' ');
+                    
+                    // Format timestamp
+                    int hours = static_cast<int>(entry.timestamp) / 3600;
+                    int minutes = (static_cast<int>(entry.timestamp) % 3600) / 60;
+                    int seconds = static_cast<int>(entry.timestamp) % 60;
+                    int millis = static_cast<int>((entry.timestamp - static_cast<int>(entry.timestamp)) * 1000);
+                    
+                    char timebuf[32];
+                    snprintf(timebuf, sizeof(timebuf), "%02d:%02d:%02d.%03d", hours, minutes, seconds, millis);
+                    
+                    log += "[" + std::string(timebuf) + "] ";
+                    log += indent + entry.function_name;
+                    
+                    if (!entry.description.empty()) {
+                        log += " - " + entry.description;
+                    }
+                    log += "\n";
+                    
+                    if (entry.return_address) {
+                        char addrbuf[32];
+                        snprintf(addrbuf, sizeof(addrbuf), "0x%012lx", 
+                                reinterpret_cast<uintptr_t>(entry.return_address));
+                        log += indent + "  -> address: " + std::string(addrbuf) + "\n";
+                    }
+                    
+                    for (const auto& param : entry.parameters) {
+                        log += indent + "  -> " + param + "\n";
+                    }
+                }
+                ImGui::SetClipboardText(log.c_str());
+            }
+            
+            ImGui::Spacing();
+            
+            // Call stack window
+            ImGui::BeginChild("CallStackView", ImVec2(0, 0), true);
+            
+            const auto& call_stack = debugger.get_call_stack();
+            
+            if (call_stack.empty()) {
+                ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), 
+                                  "No call stack entries. Start tracking by calling MEM_DEBUG_CALL()");
+            } else {
+                for (size_t i = 0; i < call_stack.size(); i++) {
+                    const auto& entry = call_stack[i];
+                    
+                    ImGui::PushID(static_cast<int>(i));
+                    
+                    // Indent based on depth
+                    float indent = entry.depth * 20.0f;
+                    ImGui::Indent(indent);
+                    
+                    // Timestamp
+                    int hours = static_cast<int>(entry.timestamp) / 3600;
+                    int minutes = (static_cast<int>(entry.timestamp) % 3600) / 60;
+                    int seconds = static_cast<int>(entry.timestamp) % 60;
+                    int millis = static_cast<int>((entry.timestamp - static_cast<int>(entry.timestamp)) * 1000);
+                    
+                    ImGui::TextColored(ImVec4(0.5f, 0.5f, 0.5f, 1.0f), 
+                                      "[%02d:%02d:%02d.%03d]", hours, minutes, seconds, millis);
+                    ImGui::SameLine();
+                    
+                    // Function name
+                    ImVec4 color = ImVec4(0.8f, 0.9f, 1.0f, 1.0f);
+                    if (entry.function_name.find("init") != std::string::npos ||
+                        entry.function_name.find("create") != std::string::npos) {
+                        color = ImVec4(0.3f, 1.0f, 0.5f, 1.0f);
+                    } else if (entry.function_name.find("shutdown") != std::string::npos ||
+                              entry.function_name.find("destroy") != std::string::npos) {
+                        color = ImVec4(1.0f, 0.5f, 0.3f, 1.0f);
+                    }
+                    
+                    ImGui::TextColored(color, "%s", entry.function_name.c_str());
+                    
+                    if (!entry.description.empty()) {
+                        ImGui::SameLine();
+                        ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), 
+                                          "- %s", entry.description.c_str());
+                    }
+                    
+                    // Show address if available
+                    if (entry.return_address) {
+                        ImGui::Indent(indent + 20.0f);
+                        ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.3f, 1.0f), 
+                                          "-> address: 0x%012lx", 
+                                          reinterpret_cast<uintptr_t>(entry.return_address));
+                        ImGui::Unindent(indent + 20.0f);
+                    }
+                    
+                    // Show parameters
+                    if (!entry.parameters.empty()) {
+                        ImGui::Indent(indent + 20.0f);
+                        for (const auto& param : entry.parameters) {
+                            ImGui::TextColored(ImVec4(0.5f, 0.8f, 0.9f, 1.0f), 
+                                              "-> %s", param.c_str());
+                        }
+                        ImGui::Unindent(indent + 20.0f);
+                    }
+                    
+                    ImGui::Unindent(indent);
+                    ImGui::PopID();
+                }
+                
+                // Auto-scroll to bottom
+                if (m_autoScrollCallStack) {
+                    ImGui::SetScrollHereY(1.0f);
+                }
+            }
+            
+            ImGui::EndChild();
+            ImGui::EndTabItem();
+        }
+        
+        // ==================== ALLOCATIONS TAB ====================
+        if (ImGui::BeginTabItem("Allocations")) {
+            ImGui::InputText("Filter", m_allocationFilter, sizeof(m_allocationFilter));
+            ImGui::SameLine();
+            
+            if (ImGui::SmallButton("Copy Allocations")) {
+                std::string log;
+                for (const auto& alloc : debugger.get_allocations()) {
+                    if (!alloc.active) continue;
+                    
+                    char addrbuf[32];
+                    snprintf(addrbuf, sizeof(addrbuf), "0x%012lx", 
+                            reinterpret_cast<uintptr_t>(alloc.address));
+                    
+                    log += std::string(addrbuf) + " | ";
+                    log += std::to_string(alloc.size) + " bytes | ";
+                    log += alloc.get_type_string() + " | ";
+                    log += alloc.name + "\n";
+                }
+                ImGui::SetClipboardText(log.c_str());
+            }
+            
+            ImGui::Spacing();
+            
+            // Allocations table
+            ImGui::BeginChild("AllocationsView", ImVec2(0, 0), true);
+            
+            const auto& allocations = debugger.get_allocations();
+            
+            if (allocations.empty()) {
+                ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), 
+                                  "No allocations tracked");
+            } else {
+                // Table header
+                ImGui::Columns(6, "alloctable");
+                ImGui::Separator();
+                ImGui::Text("Address"); ImGui::NextColumn();
+                ImGui::Text("Size"); ImGui::NextColumn();
+                ImGui::Text("Type"); ImGui::NextColumn();
+                ImGui::Text("Name"); ImGui::NextColumn();
+                ImGui::Text("Frame"); ImGui::NextColumn();
+                ImGui::Text("Status"); ImGui::NextColumn();
+                ImGui::Separator();
+                
+                std::string filter_str = m_allocationFilter;
+                
+                for (const auto& alloc : allocations) {
+                    // Apply filter
+                    if (!filter_str.empty()) {
+                        if (alloc.name.find(filter_str) == std::string::npos) {
+                            continue;
+                        }
+                    }
+                    
+                    // Color based on status
+                    ImVec4 row_color = alloc.active ? 
+                        ImVec4(0.9f, 0.9f, 0.9f, 1.0f) : 
+                        ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
+                    
+                    // Address
+                    ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.3f, 1.0f), 
+                                      "0x%012lx", reinterpret_cast<uintptr_t>(alloc.address));
+                    if (ImGui::IsItemHovered()) {
+                        ImGui::BeginTooltip();
+                        ImGui::Text("Click to copy address");
+                        ImGui::EndTooltip();
+                    }
+                    if (ImGui::IsItemClicked()) {
+                        char addrbuf[32];
+                        snprintf(addrbuf, sizeof(addrbuf), "0x%012lx", 
+                                reinterpret_cast<uintptr_t>(alloc.address));
+                        ImGui::SetClipboardText(addrbuf);
+                    }
+                    ImGui::NextColumn();
+                    
+                    // Size
+                    ImGui::TextColored(row_color, "%zu B", alloc.size);
+                    if (alloc.size >= 1024) {
+                        ImGui::SameLine();
+                        if (alloc.size >= 1024 * 1024) {
+                            ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), 
+                                              "(%.2f MB)", alloc.size / (1024.0f * 1024.0f));
+                        } else {
+                            ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), 
+                                              "(%.2f KB)", alloc.size / 1024.0f);
+                        }
+                    }
+                    ImGui::NextColumn();
+                    
+                    // Type
+                    ImVec4 type_color;
+                    switch (alloc.type) {
+                        case AllocationType::Texture: 
+                            type_color = ImVec4(1.0f, 0.5f, 0.8f, 1.0f); break;
+                        case AllocationType::Framebuffer: 
+                            type_color = ImVec4(0.5f, 0.8f, 1.0f, 1.0f); break;
+                        case AllocationType::Buffer: 
+                            type_color = ImVec4(0.5f, 1.0f, 0.5f, 1.0f); break;
+                        case AllocationType::ShaderProgram: 
+                            type_color = ImVec4(1.0f, 0.8f, 0.3f, 1.0f); break;
+                        default: 
+                            type_color = ImVec4(0.8f, 0.8f, 0.8f, 1.0f); break;
+                    }
+                    ImGui::TextColored(type_color, "%s", alloc.get_type_string().c_str());
+                    ImGui::NextColumn();
+                    
+                    // Name
+                    ImGui::TextColored(row_color, "%s", alloc.name.c_str());
+                    if (ImGui::IsItemHovered() && !alloc.file.empty()) {
+                        ImGui::BeginTooltip();
+                        ImGui::Text("Location: %s:%d", alloc.file.c_str(), alloc.line);
+                        ImGui::EndTooltip();
+                    }
+                    ImGui::NextColumn();
+                    
+                    // Frame
+                    ImGui::TextColored(row_color, "%d", alloc.frame_number);
+                    ImGui::NextColumn();
+                    
+                    // Status
+                    if (alloc.active) {
+                        ImGui::TextColored(ImVec4(0.0f, 1.0f, 0.0f, 1.0f), "ACTIVE");
+                    } else {
+                        ImGui::TextColored(ImVec4(0.5f, 0.5f, 0.5f, 1.0f), "FREED");
+                    }
+                    ImGui::NextColumn();
+                }
+                
+                ImGui::Columns(1);
+            }
+            
+            ImGui::EndChild();
+            ImGui::EndTabItem();
+        }
+        
+        // ==================== GL OBJECTS TAB ====================
+        if (ImGui::BeginTabItem("OpenGL Objects")) {
+            ImGui::InputText("Filter", m_glObjectFilter, sizeof(m_glObjectFilter));
+            ImGui::SameLine();
+            
+            if (ImGui::SmallButton("Copy GL State")) {
+                std::string state = debugger.export_gl_state();
+                ImGui::SetClipboardText(state.c_str());
+            }
+            
+            ImGui::Spacing();
+            
+            // GL Objects view
+            ImGui::BeginChild("GLObjectsView", ImVec2(0, 0), true);
+            
+            const auto& gl_objects = debugger.get_gl_objects();
+            
+            if (gl_objects.empty()) {
+                ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), 
+                                  "No OpenGL objects tracked");
+            } else {
+                // Table header
+                ImGui::Columns(6, "globjtable");
+                ImGui::Separator();
+                ImGui::Text("ID"); ImGui::NextColumn();
+                ImGui::Text("Type"); ImGui::NextColumn();
+                ImGui::Text("Name"); ImGui::NextColumn();
+                ImGui::Text("Dimensions"); ImGui::NextColumn();
+                ImGui::Text("Size"); ImGui::NextColumn();
+                ImGui::Text("Status"); ImGui::NextColumn();
+                ImGui::Separator();
+                
+                std::string filter_str = m_glObjectFilter;
+                
+                for (const auto& [id, obj] : gl_objects) {
+                    // Apply filter
+                    if (!filter_str.empty()) {
+                        if (obj.name.find(filter_str) == std::string::npos &&
+                            obj.type.find(filter_str) == std::string::npos) {
+                            continue;
+                        }
+                    }
+                    
+                    // ID
+                    ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.3f, 1.0f), "%u", id);
+                    ImGui::NextColumn();
+                    
+                    // Type
+                    ImVec4 type_color;
+                    if (obj.type == "Texture") {
+                        type_color = ImVec4(1.0f, 0.5f, 0.8f, 1.0f);
+                    } else if (obj.type == "Framebuffer") {
+                        type_color = ImVec4(0.5f, 0.8f, 1.0f, 1.0f);
+                    } else if (obj.type == "Buffer") {
+                        type_color = ImVec4(0.5f, 1.0f, 0.5f, 1.0f);
+                    } else if (obj.type == "Shader") {
+                        type_color = ImVec4(1.0f, 0.8f, 0.3f, 1.0f);
+                    } else {
+                        type_color = ImVec4(0.8f, 0.8f, 0.8f, 1.0f);
+                    }
+                    ImGui::TextColored(type_color, "%s", obj.type.c_str());
+                    ImGui::NextColumn();
+                    
+                    // Name
+                    ImGui::Text("%s", obj.name.c_str());
+                    ImGui::NextColumn();
+                    
+                    // Dimensions
+                    if (obj.width > 0 && obj.height > 0) {
+                        ImGui::Text("%dx%d", obj.width, obj.height);
+                    } else {
+                        ImGui::TextDisabled("N/A");
+                    }
+                    ImGui::NextColumn();
+                    
+                    // Size
+                    if (obj.size_bytes > 0) {
+                        if (obj.size_bytes >= 1024 * 1024) {
+                            ImGui::Text("%.2f MB", obj.size_bytes / (1024.0f * 1024.0f));
+                        } else if (obj.size_bytes >= 1024) {
+                            ImGui::Text("%.2f KB", obj.size_bytes / 1024.0f);
+                        } else {
+                            ImGui::Text("%zu B", obj.size_bytes);
+                        }
+                    } else {
+                        ImGui::TextDisabled("N/A");
+                    }
+                    ImGui::NextColumn();
+                    
+                    // Status
+                    if (obj.is_bound) {
+                        ImGui::TextColored(ImVec4(0.0f, 1.0f, 0.0f, 1.0f), "BOUND");
+                    } else {
+                        ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), "unbound");
+                    }
+                    ImGui::NextColumn();
+                }
+                
+                ImGui::Columns(1);
+            }
+            
+            ImGui::EndChild();
+            ImGui::EndTabItem();
+        }
+        
+        ImGui::EndTabBar();
+    }
+}
+
+void DeveloperPanel::copy_memory_debug_log() {
+    std::string full_log = MemoryDebugger::instance().export_full_log();
+    ImGui::SetClipboardText(full_log.c_str());
 }
 
 void DeveloperPanel::copy_renderer_stats() {

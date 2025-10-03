@@ -4,18 +4,29 @@
 #include "scene/Object.h"
 #include "core/Logger.h"
 #include "core/Time.h"
+#include "debug/MemoryDebugger.h"
 #include "utils/ResourceManager.h"
 #include <glad/glad.h>
 #include <vector>
 
 Renderer::Renderer() {
+    MEM_DEBUG_INIT("Renderer");
+    
     LOG_INFO("Initializing Renderer...");
     
+    MEM_DEBUG_CALL("PathTracingPipeline::create", "Creating path tracing pipeline");
     m_pt_pipeline = std::make_unique<PathTracing::PathTracingPipeline>();
+    MEM_DEBUG_PARAM("pipeline_address", std::to_string(reinterpret_cast<uintptr_t>(m_pt_pipeline.get())));
+    MEM_DEBUG_RETURN();
+    
+    MEM_DEBUG_CALL("PathTracingPipeline::initialize", "Initializing pipeline");
+    MEM_DEBUG_PARAM("width", std::to_string(static_cast<int>(m_viewportSize.x)));
+    MEM_DEBUG_PARAM("height", std::to_string(static_cast<int>(m_viewportSize.y)));
     m_pt_pipeline->initialize(
         static_cast<int>(m_viewportSize.x),
         static_cast<int>(m_viewportSize.y)
     );
+    MEM_DEBUG_RETURN();
     
     PathTracing::PipelineConfig config;
     config.quality = PathTracing::Quality::Interactive;
@@ -25,13 +36,26 @@ Renderer::Renderer() {
     config.enable_bloom = true;
     config.enable_dof = false;
     config.enable_auto_exposure = true;
-    m_pt_pipeline->set_config(config);
     
+    MEM_DEBUG_CALL("PathTracingPipeline::set_config", "Setting pipeline configuration");
+    m_pt_pipeline->set_config(config);
+    MEM_DEBUG_RETURN();
+    
+    MEM_DEBUG_CALL("createGrid", "Creating grid geometry");
     createGrid();
+    MEM_DEBUG_RETURN();
+    
+    MEM_DEBUG_CALL("createDisplayTexture", "Creating display texture");
     createDisplayTexture();
+    MEM_DEBUG_RETURN();
+    
+    MEM_DEBUG_CALL("loadShaders", "Loading shader programs");
     loadShaders();
+    MEM_DEBUG_RETURN();
     
     LOG_INFO("Renderer initialized successfully");
+    
+    MEM_DEBUG_RETURN();
 }
 
 Renderer::~Renderer() {
@@ -83,27 +107,26 @@ void Renderer::loadShaders() {
 }
 
 void Renderer::render(const Scene& scene, const MiniGPU::CameraBase& camera) {
+    MEM_DEBUG_CALL("Renderer::render", "Main render loop");
+    
+    static int frame_number = 0;
+    MemoryDebugger::instance().begin_frame(frame_number++);
+    
     clear();
     
     switch (m_renderMode) {
         case RenderMode::PathTracing:
         case RenderMode::Lit: {
+            MEM_DEBUG_CALL("PathTracingPipeline::render", "Path tracing pass");
             m_pt_pipeline->render(scene, camera);
+            MEM_DEBUG_RETURN();
             break;
         }
         
         case RenderMode::Wireframe: {
+            MEM_DEBUG_CALL("renderWireframeMode", "Wireframe debug mode");
             renderWireframeMode(scene, camera);
-            break;
-        }
-        
-        case RenderMode::Normals: {
-            renderNormalsMode(scene, camera);
-            break;
-        }
-        
-        case RenderMode::Depth: {
-            renderDepthMode(scene, camera);
+            MEM_DEBUG_RETURN();
             break;
         }
         
@@ -112,10 +135,15 @@ void Renderer::render(const Scene& scene, const MiniGPU::CameraBase& camera) {
     }
     
     if (m_showGrid && m_gridShader && m_gridShader->isValid()) {
+        MEM_DEBUG_CALL("renderGrid", "Grid overlay");
         renderGrid(camera);
+        MEM_DEBUG_RETURN();
     }
     
     updateStats();
+    
+    MemoryDebugger::instance().end_frame();
+    MEM_DEBUG_RETURN();
 }
 
 void Renderer::setViewportSize(int width, int height) {
@@ -242,11 +270,14 @@ void Renderer::renderObjectGeometry(const Object& object, const MiniGPU::CameraB
 }
 
 void Renderer::createGrid() {
+    MEM_DEBUG_FUNCTION();
+    
     constexpr int grid_size = 20;
     constexpr float cell_size = 1.0f;
     
     std::vector<float> vertices;
     std::vector<unsigned int> indices;
+
     
     for (int i = -grid_size; i <= grid_size; ++i) {
         float pos = i * cell_size;
@@ -273,17 +304,22 @@ void Renderer::createGrid() {
     }
     
     glGenVertexArrays(1, &m_gridVAO);
+    MemoryDebugger::instance().track_gl_vao(m_gridVAO, "GridVAO");
+    
     glGenBuffers(1, &m_gridVBO);
+    size_t vbo_size = vertices.size() * sizeof(float);
+    MemoryDebugger::instance().track_gl_buffer(m_gridVBO, "GridVBO", vbo_size);
+    
     glGenBuffers(1, &m_gridIBO);
+    size_t ibo_size = indices.size() * sizeof(unsigned int);
+    MemoryDebugger::instance().track_gl_buffer(m_gridIBO, "GridIBO", ibo_size);
     
     glBindVertexArray(m_gridVAO);
     glBindBuffer(GL_ARRAY_BUFFER, m_gridVBO);
-    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), 
-                 vertices.data(), GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, vbo_size, vertices.data(), GL_STATIC_DRAW);
     
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_gridIBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int),
-                 indices.data(), GL_STATIC_DRAW);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, ibo_size, indices.data(), GL_STATIC_DRAW);
     
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
     glEnableVertexAttribArray(0);
@@ -293,11 +329,18 @@ void Renderer::createGrid() {
     m_gridIndexCount = static_cast<int>(indices.size());
     
     LOG_INFO("Grid created with {} vertices", vertices.size() / 3);
+    
+    MEM_DEBUG_RETURN();
 }
 
 void Renderer::createDisplayTexture() {
+    MEM_DEBUG_FUNCTION();
+    
     if (m_displayTexture) {
+        MemoryDebugger::instance().untrack_gl_object(m_displayTexture);
         glDeleteTextures(1, &m_displayTexture);
+        
+        MemoryDebugger::instance().untrack_gl_object(m_displayFramebuffer);
         glDeleteFramebuffers(1, &m_displayFramebuffer);
     }
     
@@ -305,6 +348,10 @@ void Renderer::createDisplayTexture() {
     int height = static_cast<int>(m_viewportSize.y);
     
     glGenTextures(1, &m_displayTexture);
+    size_t tex_size = width * height * 4; // RGBA8
+    MemoryDebugger::instance().track_gl_texture(m_displayTexture, 
+        "DisplayTexture", width, height, tex_size);
+    
     glBindTexture(GL_TEXTURE_2D, m_displayTexture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height,
                  0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
@@ -313,6 +360,8 @@ void Renderer::createDisplayTexture() {
     glBindTexture(GL_TEXTURE_2D, 0);
     
     glGenFramebuffers(1, &m_displayFramebuffer);
+    MemoryDebugger::instance().track_gl_framebuffer(m_displayFramebuffer, "DisplayFramebuffer");
+    
     glBindFramebuffer(GL_FRAMEBUFFER, m_displayFramebuffer);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, 
                            GL_TEXTURE_2D, m_displayTexture, 0);
@@ -322,6 +371,8 @@ void Renderer::createDisplayTexture() {
     }
     
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    
+    MEM_DEBUG_RETURN();
 }
 
 void Renderer::renderGrid(const MiniGPU::CameraBase& camera) {
