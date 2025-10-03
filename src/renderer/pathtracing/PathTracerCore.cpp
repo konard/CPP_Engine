@@ -51,6 +51,8 @@ void PathTracerCore::load_shader() {
 }
 
 void PathTracerCore::create_resources() {
+    while (glGetError() != GL_NO_ERROR);
+    
     // HDR radiance output (RGBA32F for high dynamic range)
     glGenTextures(1, &m_radiance_texture);
     glBindTexture(GL_TEXTURE_2D, m_radiance_texture);
@@ -60,6 +62,15 @@ void PathTracerCore::create_resources() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    
+    GLenum error = glGetError();
+    if (error != GL_NO_ERROR) {
+        LOG_ERROR("OpenGL error creating radiance texture: {}", error);
+        glDeleteTextures(1, &m_radiance_texture);
+        m_radiance_texture = 0;
+        return;
+    }
+    
     glBindTexture(GL_TEXTURE_2D, 0);
     
     // Framebuffer for rendering
@@ -68,13 +79,42 @@ void PathTracerCore::create_resources() {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, 
                            GL_TEXTURE_2D, m_radiance_texture, 0);
     
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        LOG_ERROR("PathTracer framebuffer incomplete");
+    GLenum fbo_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (fbo_status != GL_FRAMEBUFFER_COMPLETE) {
+        LOG_ERROR("PathTracer framebuffer incomplete: 0x{:X}", fbo_status);
+        
+        switch (fbo_status) {
+            case GL_FRAMEBUFFER_UNDEFINED:
+                LOG_ERROR("  - GL_FRAMEBUFFER_UNDEFINED");
+                break;
+            case GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT:
+                LOG_ERROR("  - GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT");
+                break;
+            case GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT:
+                LOG_ERROR("  - GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT");
+                break;
+            case GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER:
+                LOG_ERROR("  - GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER");
+                break;
+            case GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER:
+                LOG_ERROR("  - GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER");
+                break;
+            case GL_FRAMEBUFFER_UNSUPPORTED:
+                LOG_ERROR("  - GL_FRAMEBUFFER_UNSUPPORTED");
+                break;
+            case GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE:
+                LOG_ERROR("  - GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE");
+                break;
+        }
+        
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        cleanup_resources();
+        return;
     }
     
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     
-    LOG_DEBUG("Created radiance texture: {}x{}", m_width, m_height);
+    LOG_DEBUG("PathTracer resources created successfully");
 }
 
 void PathTracerCore::update_scene(const Scene& scene) {
@@ -139,6 +179,8 @@ void PathTracerCore::trace(const Scene& scene,
                            int spp, 
                            int max_bounces,
                            int frame_index) {
+    while (glGetError() != GL_NO_ERROR);
+    
     if (!m_shader || !m_shader->isValid()) {
         LOG_ERROR("PathTracer shader invalid");
         return;
@@ -164,16 +206,22 @@ void PathTracerCore::trace(const Scene& scene,
         return;
     }
     
+    glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     GLenum fbo_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     if (fbo_status != GL_FRAMEBUFFER_COMPLETE) {
-        LOG_ERROR("PathTracer FBO incomplete: {}", fbo_status);
+        LOG_ERROR("PathTracer FBO incomplete before render: 0x{:X}", fbo_status);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
         return;
     }
     
-    glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glViewport(0, 0, m_width, m_height);
     
     m_shader->use();
+    
+    GLenum error = glGetError();
+    if (error != GL_NO_ERROR) {
+        LOG_ERROR("OpenGL error after shader use: {}", error);
+    }
     
     upload_camera_uniforms(camera);
     upload_scene_uniforms();
@@ -190,14 +238,16 @@ void PathTracerCore::trace(const Scene& scene,
     m_shader->setFloat("u_time", time);
     m_shader->setInt("u_randomSeed", frame_index);
     
-    GLint current_vao = 0;
-    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &current_vao);
+    error = glGetError();
+    if (error != GL_NO_ERROR) {
+        LOG_ERROR("OpenGL error after uploading uniforms: {}", error);
+    }
     
     glBindVertexArray(m_quad_vao);
     
-    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &current_vao);
-    if (current_vao != static_cast<GLint>(m_quad_vao)) {
-        LOG_ERROR("Failed to bind quad VAO");
+    error = glGetError();
+    if (error != GL_NO_ERROR) {
+        LOG_ERROR("OpenGL error binding VAO: {}", error);
         glBindVertexArray(0);
         m_shader->unuse();
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -206,7 +256,7 @@ void PathTracerCore::trace(const Scene& scene,
     
     glDrawArrays(GL_TRIANGLES, 0, 6);
     
-    GLenum error = glGetError();
+    error = glGetError();
     if (error != GL_NO_ERROR) {
         LOG_ERROR("OpenGL error in PathTracer::trace: {}", error);
     }
@@ -214,6 +264,11 @@ void PathTracerCore::trace(const Scene& scene,
     glBindVertexArray(0);
     m_shader->unuse();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    
+    error = glGetError();
+    if (error != GL_NO_ERROR) {
+        LOG_ERROR("OpenGL error after PathTracer::trace cleanup: {}", error);
+    }
 }
 
 void PathTracerCore::upload_camera_uniforms(const MiniGPU::CameraBase& camera) {
