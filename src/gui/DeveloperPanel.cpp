@@ -58,7 +58,12 @@ void DeveloperPanel::show(Scene& scene, MiniGPU::CameraBase& camera) {
             ImGui::EndTabItem();
         }
         
-        if (ImGui::BeginTabItem("Memory")) {
+        if (ImGui::BeginTabItem("Memory Debugger")) {
+            show_memory_debugger();  
+            ImGui::EndTabItem();
+        }
+        
+        if (ImGui::BeginTabItem("Memory Usage")) {
             show_memory_usage();
             ImGui::EndTabItem();
         }
@@ -851,16 +856,35 @@ void DeveloperPanel::show_memory_debugger() {
     
     // Sub-tabs for different views
     if (ImGui::BeginTabBar("MemDebugTabs")) {
-        
-        // ==================== CALL STACK TAB ====================
-        if (ImGui::BeginTabItem("Call Stack")) {
+                if (ImGui::BeginTabItem("Call Stack")) {
             ImGui::Checkbox("Auto-scroll", &m_autoScrollCallStack);
+            ImGui::SameLine();
+            ImGui::Checkbox("Collapse duplicates", &m_collapseCallStack);
             ImGui::SameLine();
             
             if (ImGui::SmallButton("Copy Call Stack")) {
                 std::string log;
+                std::string last_signature;
+                int duplicate_count = 0;
+                
                 for (const auto& entry : debugger.get_call_stack()) {
                     std::string indent(entry.depth * 2, ' ');
+                    
+                    // Create signature for deduplication
+                    std::string signature = entry.function_name + "|" + entry.description;
+                    
+                    if (m_collapseCallStack && signature == last_signature) {
+                        duplicate_count++;
+                        continue;
+                    }
+                    
+                    // Output pending duplicates
+                    if (duplicate_count > 0) {
+                        log += "  ... (repeated " + std::to_string(duplicate_count) + " more times)\n\n";
+                        duplicate_count = 0;
+                    }
+                    
+                    last_signature = signature;
                     
                     // Format timestamp
                     int hours = static_cast<int>(entry.timestamp) / 3600;
@@ -890,6 +914,12 @@ void DeveloperPanel::show_memory_debugger() {
                         log += indent + "  -> " + param + "\n";
                     }
                 }
+                
+                // Final duplicates if any
+                if (duplicate_count > 0) {
+                    log += "  ... (repeated " + std::to_string(duplicate_count) + " more times)\n";
+                }
+                
                 ImGui::SetClipboardText(log.c_str());
             }
             
@@ -904,8 +934,31 @@ void DeveloperPanel::show_memory_debugger() {
                 ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), 
                                   "No call stack entries. Start tracking by calling MEM_DEBUG_CALL()");
             } else {
+                std::string last_signature;
+                int duplicate_count = 0;
+                
                 for (size_t i = 0; i < call_stack.size(); i++) {
                     const auto& entry = call_stack[i];
+                    
+                    // Create signature for deduplication
+                    std::string signature = entry.function_name + "|" + entry.description;
+                    
+                    if (m_collapseCallStack && signature == last_signature) {
+                        duplicate_count++;
+                        continue;
+                    }
+                    
+                    // Display pending duplicates counter
+                    if (duplicate_count > 0) {
+                        ImGui::Indent(call_stack[i-1].depth * 20.0f);
+                        ImGui::TextColored(ImVec4(0.5f, 0.5f, 0.5f, 1.0f), 
+                                          "... (repeated %d more times)", duplicate_count);
+                        ImGui::Unindent(call_stack[i-1].depth * 20.0f);
+                        ImGui::Spacing();
+                        duplicate_count = 0;
+                    }
+                    
+                    last_signature = signature;
                     
                     ImGui::PushID(static_cast<int>(i));
                     
@@ -964,6 +1017,16 @@ void DeveloperPanel::show_memory_debugger() {
                     ImGui::PopID();
                 }
                 
+                // Final duplicates counter if any
+                if (duplicate_count > 0) {
+                    if (!call_stack.empty()) {
+                        ImGui::Indent(call_stack.back().depth * 20.0f);
+                        ImGui::TextColored(ImVec4(0.5f, 0.5f, 0.5f, 1.0f), 
+                                          "... (repeated %d more times)", duplicate_count);
+                        ImGui::Unindent(call_stack.back().depth * 20.0f);
+                    }
+                }
+                
                 // Auto-scroll to bottom
                 if (m_autoScrollCallStack) {
                     ImGui::SetScrollHereY(1.0f);
@@ -974,7 +1037,6 @@ void DeveloperPanel::show_memory_debugger() {
             ImGui::EndTabItem();
         }
         
-        // ==================== ALLOCATIONS TAB ====================
         if (ImGui::BeginTabItem("Allocations")) {
             ImGui::InputText("Filter", m_allocationFilter, sizeof(m_allocationFilter));
             ImGui::SameLine();
@@ -1109,7 +1171,6 @@ void DeveloperPanel::show_memory_debugger() {
             ImGui::EndTabItem();
         }
         
-        // ==================== GL OBJECTS TAB ====================
         if (ImGui::BeginTabItem("OpenGL Objects")) {
             ImGui::InputText("Filter", m_glObjectFilter, sizeof(m_glObjectFilter));
             ImGui::SameLine();

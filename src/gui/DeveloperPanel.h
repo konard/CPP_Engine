@@ -74,6 +74,7 @@ private:
     bool m_showAllocations = true;
     bool m_showGLObjects = true;
     bool m_autoScrollCallStack = true;
+    bool m_collapseCallStack = true;
     char m_allocationFilter[256] = "";
     char m_glObjectFilter[256] = "";
     
