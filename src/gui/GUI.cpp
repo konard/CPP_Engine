@@ -3,6 +3,7 @@
 #include "SceneOutliner.h"
 #include "DetailsPanel.h"
 #include "ContentBrowser.h"
+#include "RenderSettingsPanel.h"
 #include "ToolBar.h"
 #include "StatusBar.h"
 #include "LogWindow.h"
@@ -40,6 +41,7 @@ GUI::GUI(Window& window, Editor& editor) : m_window(window), m_editor(editor) {
     m_toolBar = std::make_unique<ToolBar>(m_editor);
     m_statusBar = std::make_unique<StatusBar>();
     m_logWindow = std::make_unique<LogWindow>();
+    m_renderSettings = nullptr;
     
     m_layoutConfig = LayoutConfig::UnrealStyle;
     
@@ -59,6 +61,10 @@ void GUI::newFrame() {
 }
 
 void GUI::update(Scene& scene, MiniGPU::CameraBase& camera, Renderer& renderer) {
+    if (!m_renderSettings) {
+        m_renderSettings = std::make_unique<RenderSettingsPanel>(&renderer);
+    }
+    
     newFrame();
     
     setupDockspace();
@@ -73,6 +79,10 @@ void GUI::update(Scene& scene, MiniGPU::CameraBase& camera, Renderer& renderer) 
     if (m_showDetails) m_detailsPanel->show(scene);
     if (m_showContentBrowser) m_contentBrowser->show();
     if (m_showLogger) m_logWindow->show();
+    
+    if (m_showRenderSettings) {
+        m_renderSettings->show();
+    }
     
     if (m_showStatusBar) {
         m_statusBar->show(renderer);
@@ -268,6 +278,7 @@ void GUI::showMenuBar() {
                 ImGui::MenuItem("Details", "Alt+3", &m_showDetails);
                 ImGui::MenuItem("Content Browser", "Alt+4", &m_showContentBrowser);
                 ImGui::MenuItem("Logger", "Alt+5", &m_showLogger);
+                ImGui::MenuItem("Render Settings", nullptr, &m_showRenderSettings);
                 ImGui::MenuItem("Tool Bar", nullptr, &m_showToolBar);
                 ImGui::MenuItem("Status Bar", nullptr, &m_showStatusBar);
                 ImGui::EndMenu();

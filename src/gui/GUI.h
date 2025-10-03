@@ -41,6 +41,7 @@ class ContentBrowser;
 class ToolBar;
 class StatusBar;
 class LogWindow;
+class RenderSettingsPanel; 
 
 enum class ObjectType;
 
@@ -86,6 +87,7 @@ private:
     std::unique_ptr<ToolBar> m_toolBar;
     std::unique_ptr<StatusBar> m_statusBar;
     std::unique_ptr<LogWindow> m_logWindow;
+    std::unique_ptr<RenderSettingsPanel> m_renderSettings;
     
     bool m_showViewport = true;
     bool m_showOutliner = true;
@@ -93,6 +95,7 @@ private:
     bool m_showContentBrowser = true;
     bool m_showToolBar = true;
     bool m_showStatusBar = true;
+    bool m_showRenderSettings = true;
     bool m_showLogger = true;
     bool m_showDemo = false;
     bool m_showAboutModal = false;
