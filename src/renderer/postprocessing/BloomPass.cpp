@@ -3,7 +3,6 @@
 #include "core/Logger.h"
 #include <glad/glad.h>
 #include <array>
-#include <cmath>
 
 namespace PathTracing {
 
@@ -19,15 +18,22 @@ BloomPass::~BloomPass() {
         glDeleteVertexArrays(1, &m_quad_vao);
         glDeleteBuffers(1, &m_quad_vbo);
     }
+    
+    if (m_composite_fbo) {
+        glDeleteFramebuffers(1, &m_composite_fbo);
+    }
 }
 
 void BloomPass::initialize(int width, int height) {
     m_width = width;
     m_height = height;
     
+    load_shaders();
     create_mip_chain();
     create_framebuffers();
-    load_shaders();
+    
+    // Create FBO for composite pass
+    glGenFramebuffers(1, &m_composite_fbo);
     
     LOG_INFO("BloomPass initialized: {}x{} with {} mip levels", 
              width, height, m_mip_levels);
@@ -41,44 +47,46 @@ void BloomPass::resize(int width, int height) {
     
     create_mip_chain();
     create_framebuffers();
+    
+    if (!m_composite_fbo) {
+        glGenFramebuffers(1, &m_composite_fbo);
+    }
 }
 
 void BloomPass::create_mip_chain() {
-    // Calculate mip levels
-    int max_dimension = std::max(m_width, m_height);
-    m_mip_levels = static_cast<int>(std::floor(std::log2(max_dimension))) - 2;
-    m_mip_levels = std::clamp(m_mip_levels, 1, MAX_MIP_LEVELS);
-    
-    m_mip_chain.resize(m_mip_levels);
+    m_mip_chain.clear();
     
     int mip_width = m_width / 2;
     int mip_height = m_height / 2;
     
-    for (int i = 0; i < m_mip_levels; ++i) {
-        MipLevel& mip = m_mip_chain[i];
-        mip.width = std::max(1, mip_width);
-        mip.height = std::max(1, mip_height);
+    for (int i = 0; i < MAX_MIP_LEVELS && mip_width > 1 && mip_height > 1; ++i) {
+        MipLevel mip;
+        mip.width = mip_width;
+        mip.height = mip_height;
         
-        // Create texture
         glGenTextures(1, &mip.texture);
         glBindTexture(GL_TEXTURE_2D, mip.texture);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, mip.width, mip.height, 
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, mip_width, mip_height,
                      0, GL_RGB, GL_FLOAT, nullptr);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         
+        m_mip_chain.push_back(mip);
+        
         mip_width /= 2;
         mip_height /= 2;
     }
     
+    m_mip_levels = static_cast<int>(m_mip_chain.size());
+    
     glBindTexture(GL_TEXTURE_2D, 0);
     
-    // Create bright pass texture (threshold)
+    // Create bright pass texture
     glGenTextures(1, &m_bright_texture);
     glBindTexture(GL_TEXTURE_2D, m_bright_texture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, m_width, m_height, 
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, m_width, m_height,
                  0, GL_RGB, GL_FLOAT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -89,12 +97,13 @@ void BloomPass::create_mip_chain() {
 }
 
 void BloomPass::create_framebuffers() {
+    m_fbos.clear();
     m_fbos.resize(m_mip_levels);
     
     for (int i = 0; i < m_mip_levels; ++i) {
         glGenFramebuffers(1, &m_fbos[i]);
         glBindFramebuffer(GL_FRAMEBUFFER, m_fbos[i]);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, 
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                                GL_TEXTURE_2D, m_mip_chain[i].texture, 0);
         
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
@@ -104,7 +113,7 @@ void BloomPass::create_framebuffers() {
     
     glGenFramebuffers(1, &m_bright_fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, m_bright_fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, 
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                            GL_TEXTURE_2D, m_bright_texture, 0);
     
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -137,16 +146,11 @@ void BloomPass::load_shaders() {
 }
 
 void BloomPass::apply(unsigned int input_hdr, unsigned int output_hdr) {
-    // Step 1: Bright pass (threshold luminance)
+    if (m_mip_levels == 0) return;
+    
     extract_bright_areas(input_hdr);
-    
-    // Step 2: Downsample (create mip chain)
     downsample_pass();
-    
-    // Step 3: Upsample and blur
     upsample_pass();
-    
-    // Step 4: Composite bloom with original HDR
     composite_pass(input_hdr, output_hdr);
 }
 
@@ -155,6 +159,7 @@ void BloomPass::extract_bright_areas(unsigned int input_hdr) {
     
     glBindFramebuffer(GL_FRAMEBUFFER, m_bright_fbo);
     glViewport(0, 0, m_width, m_height);
+    glClear(GL_COLOR_BUFFER_BIT);
     
     m_bright_pass_shader->use();
     m_bright_pass_shader->setInt("u_hdrTexture", 0);
@@ -184,10 +189,11 @@ void BloomPass::downsample_pass() {
         
         glBindFramebuffer(GL_FRAMEBUFFER, m_fbos[i]);
         glViewport(0, 0, mip.width, mip.height);
+        glClear(GL_COLOR_BUFFER_BIT);
         
         m_downsample_shader->setInt("u_sourceTexture", 0);
         m_downsample_shader->setVec2("u_texelSize", Vec2{
-            1.0f / mip.width, 
+            1.0f / mip.width,
             1.0f / mip.height
         });
         
@@ -210,7 +216,6 @@ void BloomPass::upsample_pass() {
     
     m_upsample_shader->use();
     
-    // Upsample from smallest to largest
     for (int i = m_mip_levels - 1; i > 0; --i) {
         const MipLevel& current_mip = m_mip_chain[i];
         const MipLevel& target_mip = m_mip_chain[i - 1];
@@ -241,9 +246,11 @@ void BloomPass::upsample_pass() {
 void BloomPass::composite_pass(unsigned int input_hdr, unsigned int output_hdr) {
     if (!m_composite_shader || !m_composite_shader->isValid()) return;
     
-    // Composite bloom with original
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_composite_fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                           GL_TEXTURE_2D, output_hdr, 0);
     glViewport(0, 0, m_width, m_height);
+    glClear(GL_COLOR_BUFFER_BIT);
     
     m_composite_shader->use();
     
@@ -262,6 +269,7 @@ void BloomPass::composite_pass(unsigned int input_hdr, unsigned int output_hdr) 
     glBindVertexArray(0);
     
     m_composite_shader->unuse();
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 void BloomPass::set_intensity(float intensity) {
@@ -291,13 +299,13 @@ void BloomPass::create_fullscreen_quad() {
     
     glBindVertexArray(m_quad_vao);
     glBindBuffer(GL_ARRAY_BUFFER, m_quad_vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(quad_vertices), 
+    glBufferData(GL_ARRAY_BUFFER, sizeof(quad_vertices),
                  quad_vertices.data(), GL_STATIC_DRAW);
     
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), nullptr);
     glEnableVertexAttribArray(0);
     
-    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), 
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
                          (void*)(2 * sizeof(float)));
     glEnableVertexAttribArray(1);
     

@@ -57,9 +57,18 @@ void TonemapPass::apply(unsigned int input_hdr, unsigned int output_ldr) {
     }
     
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, 
-                           GL_TEXTURE_2D, output_ldr, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                           GL_TEXTURE_2D, output_ldr, 0); 
+
+    GLenum fbo_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (fbo_status != GL_FRAMEBUFFER_COMPLETE) {
+        LOG_ERROR("TonemapPass FBO incomplete: 0x{:X}", fbo_status);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return;
+    }
+    
     glViewport(0, 0, m_width, m_height);
+    glClear(GL_COLOR_BUFFER_BIT);
     
     m_shader->use();
     
@@ -74,14 +83,19 @@ void TonemapPass::apply(unsigned int input_hdr, unsigned int output_ldr) {
     m_shader->setFloat("u_gamma", 2.2f);
     m_shader->setFloat("u_contrast", 1.05f);
     m_shader->setFloat("u_saturation", 1.0f);
-    
-    // Render fullscreen quad
+     
     glBindVertexArray(m_quad_vao);
     glDrawArrays(GL_TRIANGLES, 0, 6);
     glBindVertexArray(0);
     
     m_shader->unuse();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    
+    // ✅ Debug: Check OpenGL errors
+    GLenum err = glGetError();
+    if (err != GL_NO_ERROR) {
+        LOG_ERROR("OpenGL error in TonemapPass: 0x{:X}", err);
+    }
 }
 
 void TonemapPass::set_exposure(float exposure) {
@@ -115,13 +129,13 @@ void TonemapPass::create_fullscreen_quad() {
     
     glBindVertexArray(m_quad_vao);
     glBindBuffer(GL_ARRAY_BUFFER, m_quad_vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(quad_vertices), 
+    glBufferData(GL_ARRAY_BUFFER, sizeof(quad_vertices),
                  quad_vertices.data(), GL_STATIC_DRAW);
     
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), nullptr);
     glEnableVertexAttribArray(0);
     
-    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), 
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
                          (void*)(2 * sizeof(float)));
     glEnableVertexAttribArray(1);
     

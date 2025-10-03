@@ -26,9 +26,16 @@ void Viewport::show(Scene& scene, MiniGPU::CameraBase& camera, Renderer& rendere
         
         ImVec2 viewportSize = ImGui::GetContentRegionAvail();
         if (viewportSize.x > 0 && viewportSize.y > 0) {
-            if (viewportSize.x != m_viewportSize.x || viewportSize.y != m_viewportSize.y) {
+            constexpr float SIZE_TOLERANCE = 1.0f;
+            float dx = std::abs(viewportSize.x - m_viewportSize.x);
+            float dy = std::abs(viewportSize.y - m_viewportSize.y);
+            
+            if (dx > SIZE_TOLERANCE || dy > SIZE_TOLERANCE) {
                 m_viewportSize = Vec2{viewportSize.x, viewportSize.y};
-                renderer.setViewportSize(static_cast<int>(viewportSize.x), static_cast<int>(viewportSize.y));
+                renderer.setViewportSize(
+                    static_cast<int>(viewportSize.x), 
+                    static_cast<int>(viewportSize.y)
+                );
             }
             
             ImVec2 viewportPos = ImGui::GetCursorScreenPos();

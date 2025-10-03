@@ -4,15 +4,22 @@
 #include "core/Time.h"
 #include <glad/glad.h>
 #include <cmath>
+#include <array>
 
 namespace PathTracing {
 
 AutoExposurePass::AutoExposurePass() {
+    create_fullscreen_quad();
     LOG_INFO("AutoExposurePass created");
 }
 
 AutoExposurePass::~AutoExposurePass() {
     cleanup_resources();
+    
+    if (m_quad_vao) {
+        glDeleteVertexArrays(1, &m_quad_vao);
+        glDeleteBuffers(1, &m_quad_vbo);
+    }
 }
 
 void AutoExposurePass::initialize(int width, int height) {
@@ -53,26 +60,34 @@ void AutoExposurePass::create_luminance_buffers() {
     
     glGenFramebuffers(1, &m_fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, 
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                            GL_TEXTURE_2D, m_luminance_texture, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 float AutoExposurePass::compute_luminance(unsigned int input_hdr) {
     if (!m_luminance_shader || !m_luminance_shader->isValid()) {
-        return 0.18f;  // Default middle gray
+        return 0.18f;
     }
     
-    // Compute average luminance 
+    m_frame_counter++;
+    if (m_frame_counter % 4 != 0 && m_cached_luminance > 0.0f) {
+        return m_cached_luminance;
+    }
+    
+    // Compute average luminance
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glViewport(0, 0, 1, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
     
     m_luminance_shader->use();
     m_luminance_shader->setInt("u_hdrTexture", 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, input_hdr);
     
-    // Render to 1x1 texture (GPU averages for us with bilinear filtering)
+    glBindVertexArray(m_quad_vao);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    glBindVertexArray(0);
     
     m_luminance_shader->unuse();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -83,36 +98,55 @@ float AutoExposurePass::compute_luminance(unsigned int input_hdr) {
     glGetTexImage(GL_TEXTURE_2D, 0, GL_RED, GL_FLOAT, &luminance);
     glBindTexture(GL_TEXTURE_2D, 0);
     
+    // Clamp to reasonable range
+    luminance = std::clamp(luminance, 0.001f, 10.0f);
+    
+    m_cached_luminance = luminance;
     return luminance;
 }
 
 float AutoExposurePass::compute_exposure(float avg_luminance) {
-    if (avg_luminance <= 0.0f) return m_current_exposure;
+    // exposure = key / avg_luminance
+    constexpr float middle_gray = 0.18f;
+    float target_exposure = middle_gray / (avg_luminance + 0.001f);
     
-    // EV100 based auto-exposure
-    float target_exposure = m_target_luminance / avg_luminance;
+    float dt = 0.016f; // ~60 FPS
+    float adaptation_speed = 2.0f;
+    float t = 1.0f - std::exp(-adaptation_speed * dt);
     
-    // Clamp to reasonable range
-    target_exposure = std::clamp(target_exposure, m_min_exposure, m_max_exposure);
+    m_current_exposure = m_current_exposure * (1.0f - t) + target_exposure * t;
     
-    // Smooth adaptation over time
-    float dt = Time::getDeltaTime();  
-    float adaptation_factor = 1.0f - std::exp(-dt * m_adaptation_speed);
-    m_current_exposure = m_current_exposure + (target_exposure - m_current_exposure) * adaptation_factor;
+    m_current_exposure = std::clamp(m_current_exposure, 0.1f, 10.0f);
     
     return m_current_exposure;
 }
 
-void AutoExposurePass::set_min_exposure(float min_exp) {
-    m_min_exposure = min_exp;
-}
-
-void AutoExposurePass::set_max_exposure(float max_exp) {
-    m_max_exposure = max_exp;
-}
-
-void AutoExposurePass::set_adaptation_speed(float speed) {
-    m_adaptation_speed = speed;
+void AutoExposurePass::create_fullscreen_quad() {
+    constexpr std::array<float, 24> quad_vertices = {
+        -1.0f, -1.0f, 0.0f, 0.0f,
+         1.0f, -1.0f, 1.0f, 0.0f,
+         1.0f,  1.0f, 1.0f, 1.0f,
+        -1.0f, -1.0f, 0.0f, 0.0f,
+         1.0f,  1.0f, 1.0f, 1.0f,
+        -1.0f,  1.0f, 0.0f, 1.0f
+    };
+    
+    glGenVertexArrays(1, &m_quad_vao);
+    glGenBuffers(1, &m_quad_vbo);
+    
+    glBindVertexArray(m_quad_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, m_quad_vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(quad_vertices),
+                 quad_vertices.data(), GL_STATIC_DRAW);
+    
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), nullptr);
+    glEnableVertexAttribArray(0);
+    
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
+                         (void*)(2 * sizeof(float)));
+    glEnableVertexAttribArray(1);
+    
+    glBindVertexArray(0);
 }
 
 void AutoExposurePass::cleanup_resources() {

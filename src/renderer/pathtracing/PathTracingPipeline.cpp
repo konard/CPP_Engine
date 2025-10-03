@@ -46,6 +46,9 @@ void PathTracingPipeline::initialize(int width, int height) {
 void PathTracingPipeline::resize(int width, int height) {
     if (width == m_width && height == m_height) return;
     
+    LOG_INFO("PathTracingPipeline resizing from {}x{} to {}x{}", 
+             m_width, m_height, width, height);
+    
     m_width = width;
     m_height = height;
     
@@ -64,20 +67,20 @@ void PathTracingPipeline::resize(int width, int height) {
 }
 
 void PathTracingPipeline::render(const Scene& scene, const MiniGPU::CameraBase& camera) {
+    if (m_width <= 0 || m_height <= 0) {
+        LOG_ERROR("Invalid viewport dimensions: {}x{}", m_width, m_height);
+        return;
+    }
+    
     float start_time = static_cast<float>(glfwGetTime());
     
     detect_scene_changes(scene, camera);
-    
     update_motion_vectors(camera);
-    
     determine_current_spp();
     
     render_path_trace_pass(scene, camera);
-    
     render_accumulation_pass(camera);
-    
     render_denoise_pass();
-    
     render_post_process_pass();
     
     m_frame_index++;
@@ -88,17 +91,15 @@ void PathTracingPipeline::render(const Scene& scene, const MiniGPU::CameraBase& 
 
 void PathTracingPipeline::determine_current_spp() {
     if (m_accumulated_samples == 0) {
-        // First frame after reset: quick preview
-        m_current_spp = (m_config.quality == Quality::Preview) ? 1 : 
-                       (m_config.quality == Quality::Interactive) ? 2 : 4;
-    } else if (m_accumulated_samples < 8) {
         m_current_spp = 1;
+    } else if (m_accumulated_samples < 4) {
+        m_current_spp = 1;  // Build up samples quickly
     } else if (m_accumulated_samples < 16) {
-        m_current_spp = 2;
+        m_current_spp = 2;  // Medium quality
     } else if (m_accumulated_samples < 64) {
-        m_current_spp = 4;
+        m_current_spp = 4;  // High quality
     } else {
-        // Final quality
+        // Converged
         m_current_spp = (m_config.quality == Quality::Final) ? 8 : 4;
     }
 }
@@ -125,7 +126,8 @@ void PathTracingPipeline::render_accumulation_pass(const MiniGPU::CameraBase& ca
 void PathTracingPipeline::render_denoise_pass() {
     if (!m_config.enable_denoise || !m_denoiser) return;
     
-    // Only denoise if  haven't converged  (< 64 samples)
+    if (m_accumulated_samples < 4) return;
+    
     if (m_accumulated_samples >= 64) return;
     
     unsigned int input_texture = m_accumulator->get_accumulated_texture();

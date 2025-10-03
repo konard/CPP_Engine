@@ -51,6 +51,7 @@ private:
     
     unsigned int m_bright_texture = 0;
     unsigned int m_bright_fbo = 0;
+    unsigned int m_composite_fbo = 0;
     
     unsigned int m_quad_vao = 0;
     unsigned int m_quad_vbo = 0;
