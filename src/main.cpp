@@ -13,6 +13,7 @@ int main() {
         debug_log << "Step 1: Initializing Logger..." << std::endl;
         std::cout << "Step 1: Initializing Logger..." << std::endl;
         Logger::init();
+        Logger::setLevel(LogLevel::DEBUG);
         LOG_INFO("Starting MiniGPU Engine...");
 
         // (опционально можно включить MemoryDebugger)

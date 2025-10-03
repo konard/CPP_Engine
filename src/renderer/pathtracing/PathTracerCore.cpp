@@ -1,5 +1,6 @@
 #include "renderer/pathtracing/PathTracerCore.h"
 #include "renderer/Shader.h"
+#include "debug/RenderDebugger.h"
 #include "scene/Scene.h"
 #include "scene/Object.h"
 #include "scene/CameraBase.h"
@@ -43,11 +44,29 @@ void PathTracerCore::resize(int width, int height) {
 }
 
 void PathTracerCore::load_shader() {
-    m_shader = ResourceManager::instance().loadShader(
-        "pathtracer_advanced",
-        "shaders/pathtracer_advanced.vert",
-        "shaders/pathtracer_advanced.frag"
-    );
+    // ✅ ТЕСТОВЫЙ РЕЖИМ: сначала пробуем простой шейдер
+    bool use_simple_test = false;  // УСТАНОВИТЕ false когда проверите
+    
+    if (use_simple_test) {
+        LOG_WARN("🔧 USING TEST SHADER - SHOULD SEE UV GRADIENT");
+        m_shader = ResourceManager::instance().loadShader(
+            "test_simple",
+            "shaders/test_simple.vert",
+            "shaders/test_simple.frag"
+        );
+    } else {
+        m_shader = ResourceManager::instance().loadShader(
+            "pathtracer_advanced",
+            "shaders/pathtracer_advanced.vert",
+            "shaders/pathtracer_advanced.frag"
+        );
+    }
+    
+    if (!m_shader || !m_shader->isValid()) {
+        LOG_ERROR("CRITICAL: Shader failed to load!");
+    } else {
+        LOG_INFO("Shader loaded successfully: {}", use_simple_test ? "TEST" : "PATHTRACER");
+    }
 }
 
 void PathTracerCore::create_resources() {
@@ -62,6 +81,10 @@ void PathTracerCore::create_resources() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    
+    std::vector<float> clear_data(m_width * m_height * 4, 0.0f);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height,
+                    GL_RGBA, GL_FLOAT, clear_data.data());
     
     GLenum error = glGetError();
     if (error != GL_NO_ERROR) {
@@ -96,14 +119,8 @@ void PathTracerCore::create_resources() {
             case GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER:
                 LOG_ERROR("  - GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER");
                 break;
-            case GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER:
-                LOG_ERROR("  - GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER");
-                break;
             case GL_FRAMEBUFFER_UNSUPPORTED:
                 LOG_ERROR("  - GL_FRAMEBUFFER_UNSUPPORTED");
-                break;
-            case GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE:
-                LOG_ERROR("  - GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE");
                 break;
         }
         
@@ -112,10 +129,16 @@ void PathTracerCore::create_resources() {
         return;
     }
     
+    GLenum draw_buffers[] = { GL_COLOR_ATTACHMENT0 };
+    glDrawBuffers(1, draw_buffers);
+    
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     
     LOG_DEBUG("PathTracer resources created successfully");
-}
+} 
 
 void PathTracerCore::update_scene(const Scene& scene) {
     m_sphere_data.clear();
@@ -179,6 +202,21 @@ void PathTracerCore::trace(const Scene& scene,
                            int spp, 
                            int max_bounces,
                            int frame_index) {
+    #ifdef _DEBUG
+    static int trace_call_count = 0;
+    if (trace_call_count++ % 240 == 0) {  
+        LOG_DEBUG("[PATHTRACER] trace() called: spp={}, bounces={}, frame={}", 
+                  spp, max_bounces, frame_index);
+        LOG_DEBUG("[PATHTRACER] Viewport: {}x{}", m_width, m_height);
+        LOG_DEBUG("[PATHTRACER] Radiance texture: {}", m_radiance_texture);
+        LOG_DEBUG("[PATHTRACER] FBO: {}", m_fbo);
+        LOG_DEBUG("[PATHTRACER] Quad VAO: {}", m_quad_vao);
+        LOG_DEBUG("[PATHTRACER] Shader valid: {}", (m_shader && m_shader->isValid()));
+        LOG_DEBUG("[PATHTRACER] Geometry: {} spheres, {} planes, {} cubes",
+                  m_sphere_data.size(), m_plane_data.size(), m_cube_data.size());
+    }
+    #endif
+    
     while (glGetError() != GL_NO_ERROR);
     
     if (!m_shader || !m_shader->isValid()) {
@@ -216,6 +254,10 @@ void PathTracerCore::trace(const Scene& scene,
     
     glViewport(0, 0, m_width, m_height);
     
+    // ✅ КРИТИЧЕСКИЙ ФИКС: Очистка перед рендером
+    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    
     m_shader->use();
     
     GLenum error = glGetError();
@@ -223,20 +265,26 @@ void PathTracerCore::trace(const Scene& scene,
         LOG_ERROR("OpenGL error after shader use: {}", error);
     }
     
-    upload_camera_uniforms(camera);
-    upload_scene_uniforms();
+    // ✅ ПРОВЕРКА: какой шейдер используется?
+    std::string shader_name = "pathtracer_advanced";  // или "test_simple"
     
-    m_shader->setInt("u_samplesPerPixel", spp);
-    m_shader->setInt("u_maxBounces", max_bounces);
-    m_shader->setInt("u_frameIndex", frame_index);
-    m_shader->setVec2("u_resolution", Vec2{
-        static_cast<float>(m_width), 
-        static_cast<float>(m_height)
-    });
-    
-    float time = Time::time();
-    m_shader->setFloat("u_time", time);
-    m_shader->setInt("u_randomSeed", frame_index);
+    // Для тестового шейдера униформы не нужны
+    if (shader_name != "test_simple") {
+        upload_camera_uniforms(camera);
+        upload_scene_uniforms();
+        
+        m_shader->setInt("u_samplesPerPixel", spp);
+        m_shader->setInt("u_maxBounces", max_bounces);
+        m_shader->setInt("u_frameIndex", frame_index);
+        m_shader->setVec2("u_resolution", Vec2{
+            static_cast<float>(m_width), 
+            static_cast<float>(m_height)
+        });
+        
+        float time = Time::time();
+        m_shader->setFloat("u_time", time);
+        m_shader->setInt("u_randomSeed", frame_index);
+    }
     
     error = glGetError();
     if (error != GL_NO_ERROR) {
@@ -269,14 +317,34 @@ void PathTracerCore::trace(const Scene& scene,
     if (error != GL_NO_ERROR) {
         LOG_ERROR("OpenGL error after PathTracer::trace cleanup: {}", error);
     }
+    
+    #ifdef _DEBUG
+    debug::RenderDebugger::check_framebuffer(m_fbo, "PathTracer_FBO");
+    debug::RenderDebugger::check_texture(m_radiance_texture, "PathTracer_Radiance_After");
+    #endif
 }
 
 void PathTracerCore::upload_camera_uniforms(const MiniGPU::CameraBase& camera) {
-    m_shader->setVec3("u_cameraPos", camera.get_position()); 
+    Vec3 cam_pos = camera.get_position();
+    
+    #ifdef _DEBUG
+    static int call_count = 0;
+    if (call_count++ % 240 == 0) {  
+        LOG_DEBUG("[CAMERA] Position: ({:.2f}, {:.2f}, {:.2f})", 
+                  cam_pos.x, cam_pos.y, cam_pos.z);
+        LOG_DEBUG("[CAMERA] FOV: {:.2f}, Near: {:.2f}, Far: {:.2f}",
+                  camera.getFOV(), camera.getNear(), camera.getFar());
+        
+        Vec3 forward = camera.get_forward();
+        LOG_DEBUG("[CAMERA] Forward: ({:.2f}, {:.2f}, {:.2f})", 
+                  forward.x, forward.y, forward.z);
+    }
+    #endif
+    
+    m_shader->setVec3("u_cameraPos", cam_pos);
     m_shader->setMat4("u_cameraToWorld", camera.getCameraToWorld());
     m_shader->setMat4("u_invProjection", camera.getInverseProjection());
     
-    // Camera parameters
     m_shader->setFloat("u_fov", camera.getFOV());
     m_shader->setFloat("u_near", camera.getNear());
     m_shader->setFloat("u_far", camera.getFar());
@@ -332,6 +400,10 @@ void PathTracerCore::upload_scene_uniforms() {
         m_shader->setVec3(base + ".mat.emission", c.emission);
         m_shader->setInt(base + ".mat.type", c.materialType);
     }
+
+    m_shader->setInt("u_useHDRI", 0);  // Нет HDRI пока
+    m_shader->setVec3("u_ambientColor", Vec3{0.8f, 0.9f, 1.0f});  // Голубоватый
+    m_shader->setFloat("u_ambientIntensity", 0.3f);  
 }
 
 void PathTracerCore::reload_shaders() {

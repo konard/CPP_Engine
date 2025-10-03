@@ -4,6 +4,11 @@ project(MiniGPU)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    add_definitions(-D_DEBUG)
+    message(STATUS "Debug mode enabled (_DEBUG defined)")
+endif()
+
 # OpenGL
 find_package(OpenGL REQUIRED)
 

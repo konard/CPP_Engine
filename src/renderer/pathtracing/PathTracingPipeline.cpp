@@ -6,6 +6,7 @@
 #include "renderer/denoising/DenoiserInterface.h"
 #include "renderer/postprocessing/PostProcessStack.h"
 #include "debug/MemoryDebugger.h"
+#include "debug/RenderDebugger.h"
 #include "scene/Scene.h"
 #include "scene/CameraBase.h"
 #include "core/Logger.h"
@@ -133,10 +134,28 @@ void PathTracingPipeline::render(const Scene& scene, const MiniGPU::CameraBase& 
     MEM_DEBUG_CALL("render_path_trace_pass", "Path tracing pass");
     render_path_trace_pass(scene, camera);
     MEM_DEBUG_RETURN();
+
+    #ifdef _DEBUG
+    debug::RenderDebugger::check_texture(
+        m_path_tracer->get_radiance_texture(), 
+        "PathTracer_Radiance"
+    );
+    #endif
     
     MEM_DEBUG_CALL("render_accumulation_pass", "Temporal accumulation");
     render_accumulation_pass(camera);
     MEM_DEBUG_RETURN();
+
+     #ifdef _DEBUG
+    debug::RenderDebugger::check_texture(
+        m_accumulator->get_accumulated_texture(),
+        "Accumulator_Accumulated"
+    );
+    debug::RenderDebugger::check_texture(
+        m_accumulator->get_ldr_output_texture(),
+        "Accumulator_LDR"
+    );
+    #endif
     
     MEM_DEBUG_CALL("render_denoise_pass", "Denoising pass");
     render_denoise_pass();
@@ -145,6 +164,11 @@ void PathTracingPipeline::render(const Scene& scene, const MiniGPU::CameraBase& 
     MEM_DEBUG_CALL("render_post_process_pass", "Post-processing pass");
     render_post_process_pass();
     MEM_DEBUG_RETURN();
+
+    #ifdef _DEBUG
+    unsigned int output = get_output_texture();
+    debug::RenderDebugger::check_texture(output, "Final_Output");
+    #endif
     
     m_frame_index++;
     
@@ -192,6 +216,12 @@ void PathTracingPipeline::render_path_trace_pass(const Scene& scene,
     MEM_DEBUG_PARAM("frame_index", std::to_string(m_frame_index));
     m_path_tracer->trace(scene, camera, m_current_spp, m_config.max_bounces, m_frame_index);
     MEM_DEBUG_RETURN();
+
+    #ifdef _DEBUG
+    unsigned int radiance_tex = m_path_tracer->get_radiance_texture();
+    LOG_DEBUG("[PIPELINE] After PathTrace: radiance texture = {}", radiance_tex);
+    debug::RenderDebugger::check_texture(radiance_tex, "PathTrace_Output");
+    #endif
     
     MEM_DEBUG_RETURN();
 }
@@ -212,6 +242,14 @@ void PathTracingPipeline::render_accumulation_pass(const MiniGPU::CameraBase& ca
     
     m_accumulated_samples = m_accumulator->get_sample_count();
     MEM_DEBUG_PARAM("total_accumulated", std::to_string(m_accumulated_samples));
+
+    #ifdef _DEBUG
+    unsigned int accumulated_tex = m_accumulator->get_accumulated_texture();
+    unsigned int ldr_tex = m_accumulator->get_ldr_output_texture();
+    LOG_DEBUG("[PIPELINE] After Accumulation: accumulated={}, ldr={}", accumulated_tex, ldr_tex);
+    debug::RenderDebugger::check_texture(accumulated_tex, "Accumulation_HDR");
+    debug::RenderDebugger::check_texture(ldr_tex, "Accumulation_LDR");
+    #endif
     
     MEM_DEBUG_RETURN();
 }
@@ -260,9 +298,21 @@ void PathTracingPipeline::render_post_process_pass() {
     MEM_DEBUG_PARAM("output_ldr_id", std::to_string(output_ldr));
     MEM_DEBUG_PARAM("using_denoised", m_config.enable_denoise && m_accumulated_samples < 64 ? "yes" : "no");
     
+    #ifdef _DEBUG
+    LOG_DEBUG("[PIPELINE] Before PostProcess: input_hdr={}, output_ldr={}", input_hdr, output_ldr);
+    debug::RenderDebugger::check_texture(input_hdr, "PostProcess_Input");
+    debug::RenderDebugger::check_texture(output_ldr, "PostProcess_Output_Before");
+    #endif
+    
     MEM_DEBUG_CALL("PostProcessStack::apply", "Applying post-processing");
     m_post_process->apply(input_hdr, output_ldr);
     MEM_DEBUG_RETURN();
+    
+    // ✅ ДОБАВИТЬ ДИАГНОСТИКУ ПОСЛЕ:
+    #ifdef _DEBUG
+    LOG_DEBUG("[PIPELINE] After PostProcess: output_ldr={}", output_ldr);
+    debug::RenderDebugger::check_texture(output_ldr, "PostProcess_Output_After");
+    #endif
     
     MEM_DEBUG_RETURN();
 }
@@ -285,6 +335,16 @@ void PathTracingPipeline::update_motion_vectors(const MiniGPU::CameraBase& camer
 }
 
 unsigned int PathTracingPipeline::get_output_texture() const {
+    #ifdef _DEBUG
+    bool bypass_pipeline = true;  // УСТАНОВИТЕ false когда найдем проблему
+    
+    if (bypass_pipeline) {
+        LOG_DEBUG("[PIPELINE] 🔧 BYPASS MODE: Showing PathTracer output directly");
+        return m_path_tracer->get_radiance_texture();
+    }
+    #endif
+    
+    // Обычный режим
     return m_accumulator->get_ldr_output_texture();
 }
 

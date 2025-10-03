@@ -22,8 +22,6 @@ void CameraBase::update(float dt) {
     }
 }
 
-
-
 Mat4 CameraBase::getCameraToWorld() const {
     return get_view_matrix().inverse();    // Inverse of view matrix
 }
@@ -33,22 +31,18 @@ Mat4 CameraBase::getInverseProjection() const {
 }
 
 void CameraBase::reset() {
-    m_position = Vec3{0.0f, 2.0f, 5.0f};
-    m_target_position = m_position;
-    
-    m_yaw = -90.0f;
-    m_pitch = 0.0f;
+    // ✅ ФИКС: Камера должна смотреть на центр сцены
+    m_position = Vec3{0.0f, 5.0f, 10.0f};  // Отодвинуть назад и вверх
+    m_yaw = -90.0f;     // Смотрим на -Z (в сторону сцены)
+    m_pitch = -20.0f;   // Слегка вниз
     m_roll = 0.0f;
     
-    m_target_yaw = m_yaw;
-    m_target_pitch = m_pitch;
-    m_target_roll = m_roll;
-    
     update_vectors();
-    
     m_changed = true;
     
     LOG_INFO("Camera reset to default position");
+    LOG_DEBUG("Camera pos: ({:.1f}, {:.1f}, {:.1f}), yaw: {:.1f}, pitch: {:.1f}",
+              m_position.x, m_position.y, m_position.z, m_yaw, m_pitch);
 }
 
 void CameraBase::set_position(const Vec3& position) {

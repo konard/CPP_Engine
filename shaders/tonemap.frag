@@ -1,6 +1,5 @@
 #version 450 core
 
-
 in vec2 TexCoord;
 out vec4 FragColor;
 
@@ -22,20 +21,8 @@ vec3 acesTonemap(vec3 color) {
     return clamp((color * (a * color + b)) / (color * (c * color + d) + e), 0.0, 1.0);
 }
 
-// Reinhard tonemapping (fallback)
 vec3 reinhardTonemap(vec3 color) {
     return color / (1.0 + color);
-}
-
-vec3 uncharted2Tonemap(vec3 color) {
-    const float A = 0.15;
-    const float B = 0.50;
-    const float C = 0.10;
-    const float D = 0.20;
-    const float E = 0.02;
-    const float F = 0.30;
-    
-    return ((color * (A * color + C * B) + D * E) / (color * (A * color + B) + D * F)) - E / F;
 }
 
 vec3 applyColorGrading(vec3 color) {
@@ -52,7 +39,16 @@ vec3 applyColorGrading(vec3 color) {
 void main() {
     vec3 hdrColor = texture(u_hdrTexture, TexCoord).rgb;
     
+    if (any(isnan(hdrColor)) || any(isinf(hdrColor))) {
+        FragColor = vec4(1.0, 0.0, 1.0, 1.0); 
+        return;
+    }
+    
+    // Exposure
     hdrColor *= u_exposure;
+    
+    // Clamp перед tonemapping
+    hdrColor = clamp(hdrColor, 0.0, 65535.0);
     
     // Tonemapping
     vec3 mapped;
@@ -62,10 +58,14 @@ void main() {
         mapped = reinhardTonemap(hdrColor);
     }
     
+    // Color grading
     mapped = applyColorGrading(mapped);
     
     // Gamma correction
     mapped = pow(mapped, vec3(1.0 / u_gamma));
+    
+    // Final clamp
+    mapped = clamp(mapped, 0.0, 1.0);
     
     FragColor = vec4(mapped, 1.0);
 }

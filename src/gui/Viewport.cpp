@@ -5,6 +5,7 @@
 #include "scene/Scene.h"
 #include "scene/CameraBase.h"
 #include "renderer/Renderer.h"
+#include "debug/RenderDebugger.h"
 #include "core/Input.h"
 #include "core/Logger.h"
 
@@ -46,6 +47,14 @@ void Viewport::show(Scene& scene, MiniGPU::CameraBase& camera, Renderer& rendere
             }
             
             unsigned int displayTexture = renderer.getDisplayTexture();
+
+            #ifdef _DEBUG
+            static int frame_counter = 0;
+            if (frame_counter++ % 60 == 0) {  // Каждые 60 кадров
+                LOG_DEBUG("[VIEWPORT] Displaying texture ID: {}", displayTexture);
+                debug::RenderDebugger::check_texture(displayTexture, "Viewport_Display");
+            }
+            #endif
             
             ImGui::Image(
                 reinterpret_cast<void*>(static_cast<intptr_t>(displayTexture)), 

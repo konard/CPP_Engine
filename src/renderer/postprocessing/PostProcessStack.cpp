@@ -14,9 +14,11 @@ PostProcessStack::PostProcessStack() {
     m_dof_pass = std::make_unique<DOFPass>();
     m_auto_exposure_pass = std::make_unique<AutoExposurePass>();
     
+    // ✅ ФИКС: Увеличить начальный exposure
+    m_current_exposure = 0.8f;  // БЫЛО 1.0f
+    
     LOG_INFO("PostProcessStack created");
 }
-
 PostProcessStack::~PostProcessStack() {
     cleanup_resources();
 }
@@ -28,6 +30,8 @@ void PostProcessStack::initialize(int width, int height) {
     create_intermediate_textures();
     
     m_tonemap_pass->initialize(width, height);
+    m_tonemap_pass->set_exposure(0.8f);
+    
     m_bloom_pass->initialize(width, height);
     m_dof_pass->initialize(width, height);
     m_auto_exposure_pass->initialize(width, height);

@@ -49,6 +49,10 @@ void TemporalAccumulator::create_textures() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     
+    std::vector<float> clear_data(m_width * m_height * 4, 0.0f);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height,
+                    GL_RGBA, GL_FLOAT, clear_data.data());
+    
     // History buffer
     glGenTextures(1, &m_history_texture);
     glBindTexture(GL_TEXTURE_2D, m_history_texture);
@@ -58,6 +62,9 @@ void TemporalAccumulator::create_textures() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height,
+                    GL_RGBA, GL_FLOAT, clear_data.data());
     
     // Motion vectors (RG16F: velocity_x, velocity_y)
     glGenTextures(1, &m_motion_vectors);
@@ -75,6 +82,9 @@ void TemporalAccumulator::create_textures() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height,
+                    GL_RGBA, GL_FLOAT, clear_data.data());
+    
     // LDR output (after post-processing)
     glGenTextures(1, &m_ldr_output_texture);
     glBindTexture(GL_TEXTURE_2D, m_ldr_output_texture);
@@ -82,6 +92,10 @@ void TemporalAccumulator::create_textures() {
                  0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    
+    std::vector<uint8_t> clear_ldr(m_width * m_height * 4, 0);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height,
+                    GL_RGBA, GL_UNSIGNED_BYTE, clear_ldr.data());
     
     glBindTexture(GL_TEXTURE_2D, 0);
 }

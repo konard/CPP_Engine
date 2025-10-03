@@ -259,18 +259,21 @@ float distributionGGX(vec3 N, vec3 H, float roughness) {
 // Environment sampling (HDRI or sky)
 vec3 sampleEnvironment(vec3 direction) {
     if (u_useHDRI == 1) {
-        // Spherical mapping
         float phi = atan(direction.z, direction.x);
         float theta = acos(direction.y);
         vec2 uv = vec2(phi / (2.0 * 3.14159265359) + 0.5, theta / 3.14159265359);
         return texture(u_hdriTexture, uv).rgb * u_hdriIntensity;
     } else {
-        // Simple sky gradient
-        float t = 0.5 * (direction.y + 1.0);
-        return mix(vec3(1.0), vec3(0.5, 0.7, 1.0), t) * u_ambientIntensity;
+        float t = direction.y * 0.5 + 0.5;
+        
+        // ✅ УМЕНЬШИТЬ яркость неба
+        vec3 skyTop = vec3(0.5, 0.7, 1.0) * 0.5;      // БЫЛО * 2.0
+        vec3 skyHorizon = vec3(0.8, 0.9, 1.0) * 0.8;  // БЫЛО * 3.0
+        vec3 skyColor = mix(skyHorizon, skyTop, t);
+        
+        return skyColor * u_ambientIntensity;
     }
 }
-
 // Path tracing main loop
 vec3 trace(Ray ray) {
     vec3 radiance = vec3(0.0);
@@ -347,6 +350,17 @@ void main() {
     initRNG(uvec2(gl_FragCoord.xy), u_frameIndex + u_randomSeed);
     
     vec3 color = vec3(0.0);
+    int hitCount = 0;
+
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    
+    bool has_geometry = (u_numSpheres + u_numPlanes + u_numCubes) > 0;
+    
+    if (!has_geometry) {
+        vec3 debug_color = vec3(uv.x, uv.y, 0.5);
+        FragColor = vec4(debug_color, 1.0);
+        return;
+    }
     
     // Multiple samples per pixel
     for (int s = 0; s < u_samplesPerPixel; s++) {
@@ -363,10 +377,33 @@ void main() {
         ray.origin = u_cameraPos;
         ray.direction = rayDir;
         
-        color += trace(ray);
+        vec3 sample_color = trace(ray);
+        
+        if (length(sample_color) > 0.01) {
+            hitCount++;
+        }
+        
+        color += sample_color;
     }
     
     color /= float(u_samplesPerPixel);
+    
+    if (hitCount == 0 && length(color) < 0.001) {
+        // Луч никогда ничего не пересек - показываем environment
+        vec2 center_uv = vec2(0.5, 0.5);
+        vec3 rayDir = normalize((u_cameraToWorld * vec4(normalize((u_invProjection * vec4(center_uv * 2.0 - 1.0, 1.0, 1.0)).xyz), 0.0)).xyz);
+        vec3 env_color = sampleEnvironment(rayDir);
+        FragColor = vec4(env_color * 0.3, 1.0);  // Затемненный environment
+        return;
+    }
+    
+    // Проверка на валидность
+    if (any(isnan(color)) || any(isinf(color))) {
+        color = vec3(1.0, 0.0, 1.0);  // Magenta
+    }
+    
+    // Clamp
+    color = clamp(color, 0.0, 100.0);
     
     FragColor = vec4(color, 1.0);
 }
