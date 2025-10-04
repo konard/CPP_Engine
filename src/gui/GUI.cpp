@@ -73,9 +73,9 @@ void GUI::newFrame() {
 }
 
 void GUI::update(Scene& scene, MiniGPU::CameraBase& camera, Renderer& renderer) {
-    // Lazy initialization of panels that need renderer
+    // Lazy initialization
     if (!m_renderSettings) {
-        m_renderSettings = std::make_unique<RenderSettingsPanel>(&renderer);
+        m_renderSettings = std::make_unique<RenderSettingsPanel>(renderer);
     }
     if (!m_devPanel) {
         m_devPanel = std::make_unique<DeveloperPanel>(&renderer);
@@ -110,40 +110,32 @@ void GUI::update(Scene& scene, MiniGPU::CameraBase& camera, Renderer& renderer) 
         m_contentBrowser->show();
     }
     
-    if (m_showLogger) {
-        m_logWindow->show();
+    if (m_showRenderSettings) {
+        m_renderSettings->render();
     }
     
-    if (m_showRenderSettings) {
-        m_renderSettings->show();
+    if (m_showLogger) {  
+        m_logWindow->show();
     }
     
     if (m_showDevPanel) {
         m_devPanel->show(scene, camera);
     }
     
+    if (m_showQuickSettings) {  
+        m_quickSettings->show();
+    }
+    
+    if (m_showCommandPalette) {
+        m_commandPalette->show();
+    }
+    
     if (m_showHotkeys) {
         m_hotkeysPanel->show();
     }
     
-    if (m_commandPalette) {
-        m_commandPalette->show();
-    }
-    
-    if (m_quickSettings) {
-        m_quickSettings->show();
-    }
-    
     if (m_showStatusBar) {
         m_statusBar->show(renderer);
-    }
-    
-    if (m_showDemo) {
-        ImGui::ShowDemoWindow(&m_showDemo);
-    }
-    
-    if (m_showAboutModal) {
-        showAboutDialog();
     }
 }
 

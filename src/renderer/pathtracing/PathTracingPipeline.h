@@ -68,6 +68,7 @@ public:
     bool has_oidn() const;
 
 private:
+    void create_render_targets();
     void detect_scene_changes(const Scene& scene, const MiniGPU::CameraBase& camera);
     void update_motion_vectors(const MiniGPU::CameraBase& camera);
     void determine_sampling_strategy();

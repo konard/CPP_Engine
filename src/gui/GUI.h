@@ -102,7 +102,9 @@ private:
     bool m_showContentBrowser = true;
     bool m_showToolBar = true;
     bool m_showStatusBar = true;
-    bool m_showLogger = true;
+    bool m_showLogger = false;
+    bool m_showQuickSettings = false;
+    bool m_showCommandPalette = false;
     bool m_showRenderSettings = true;
     bool m_showDevPanel = false;
     bool m_showHotkeys = false;

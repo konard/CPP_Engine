@@ -16,11 +16,6 @@ void LogWindow::show() {
         Logger::clear();
     }
     ImGui::SameLine();
-
-    if (ImGui::Button("Test Double Click")) {
-        LOG_INFO("Manual double click test triggered");
-        // Эта кнопка только для отладки - она позволит проверить, работает ли обработка двойного клика в целом
-    }
     
     // Log level filter
     const char* levels[] = {"All", "Info+", "Warn+", "Error"};
@@ -42,7 +37,7 @@ void LogWindow::show() {
             ss << std::put_time(std::localtime(&time_t), "%H:%M:%S");
             
             ImVec4 color;
-            const char* levelStr;
+            const char* levelStr = "UNKNOWN";
             switch (entry.level) {
                 case LogLevel::DEBUG:
                     color = ImVec4(0.7f, 0.7f, 0.7f, 1.0f);

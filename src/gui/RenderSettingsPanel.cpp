@@ -1,4 +1,5 @@
 #include "gui/RenderSettingsPanel.h"
+#include <imgui.h>
 #include "renderer/Renderer.h"
 #include "renderer/pathtracing/PathTracingPipeline.h"
 

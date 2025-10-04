@@ -20,14 +20,18 @@ void SelectionManager::update() {
 }
 
 void SelectionManager::renderSelection(Renderer& renderer, const MiniGPU::CameraBase& camera) {
-    for (Object* object : m_selectedObjects) {
-        if (object) {
-            renderer.renderSelectionOutline(*object, camera);
+    if (!m_selectedObjects.empty()) {
+        for (Object* object : m_selectedObjects) {
+            // TODO: Implement selection outline rendering
+            // renderer.renderSelectionOutline(*object, camera);
+            (void)object;
+            (void)camera;
         }
     }
     
-    if (m_hoveredObject && std::find(m_selectedObjects.begin(), m_selectedObjects.end(), m_hoveredObject) == m_selectedObjects.end()) {
-        renderer.renderHoverOutline(*m_hoveredObject, camera);
+    if (m_hoveredObject) {
+        // TODO: Implement hover outline rendering
+        // renderer.renderHoverOutline(*m_hoveredObject, camera);
     }
 }
 

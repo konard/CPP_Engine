@@ -20,7 +20,8 @@ void TransformGizmo::render(Renderer& renderer, MiniGPU::CameraBase& camera) {
 }
 
 void TransformGizmo::handleGizmoInteraction(Object& object, MiniGPU::CameraBase& camera) {
-    ImGuiIO& io = ImGui::GetIO();
+    // ImGuiIO& io = ImGui::GetIO();  // Unused
+    (void)0;  // Silence warning
     
     ImGuizmo::SetOrthographic(false);
     ImGuizmo::SetDrawlist();

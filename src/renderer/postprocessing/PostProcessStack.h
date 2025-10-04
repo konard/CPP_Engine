@@ -53,6 +53,15 @@ public:
     
     void set_exposure(float exposure) { m_config.exposure = exposure; }
     float get_exposure() const { return m_config.exposure; }
+
+    void set_vignette_enabled(bool enable) { m_config.enable_vignette = enable; }
+    void set_chromatic_aberration_enabled(bool enable) { m_config.enable_chromatic_aberration = enable; }
+
+    void set_focus_distance(float distance) { m_config.dof_focus_distance = distance; }
+    void set_aperture(float aperture) { m_config.dof_aperture = aperture; }
+
+    void set_bloom_intensity(float intensity) { m_config.bloom_intensity = intensity; }
+    void set_bloom_threshold(float threshold) { m_config.bloom_threshold = threshold; }
     
     void set_aces_tonemap(bool enable) { m_config.enable_aces_tonemap = enable; }
     bool is_aces_tonemap_enabled() const { return m_config.enable_aces_tonemap; }

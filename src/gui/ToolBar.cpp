@@ -92,7 +92,7 @@ void ToolBar::showRenderSettings(Renderer& renderer) {
     int spp = renderer.getSamplesPerPixel();
     ImGui::SetNextItemWidth(80);
     if (ImGui::DragInt("SPP", &spp, 1, 1, 64)) {
-        renderer.setSamplesPerPixel(spp);
+        renderer.setSamplesPerFrame(spp);
     }
     
     ImGui::SameLine();
