@@ -1,6 +1,6 @@
 #include "renderer/Renderer.h"
 #include "renderer/pathtracing/PathTracingPipeline.h"
-#include "renderer/ResourceManager.h"
+#include "utils/ResourceManager.h"
 #include "scene/Scene.h"
 #include "scene/Object.h"
 #include "scene/CameraBase.h"
