@@ -5,21 +5,20 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Build type
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
 # Compiler flags
 if(MSVC)
-    add_compile_options(/W4 /permissive-)
-    add_compile_options(/fp:fast)  # Fast floating point
+    add_compile_options(/W4 /permissive- /fp:fast)
+    add_compile_options(/wd4251 /wd4275)  # Suppress DLL interface warnings
 else()
-    add_compile_options(-Wall -Wextra -Wpedantic)
-    add_compile_options(-ffast-math)  # Fast floating point
+    add_compile_options(-Wall -Wextra -Wpedantic -Wno-unused-parameter)
+    add_compile_options(-ffast-math)
     
     if(CMAKE_BUILD_TYPE STREQUAL "Release")
-        add_compile_options(-O3 -march=native)
+        add_compile_options(-O3 -march=native -mtune=native)
     endif()
 endif()
 
@@ -27,7 +26,6 @@ endif()
 # DEPENDENCIES
 # ============================================
 
-# OpenGL
 find_package(OpenGL REQUIRED)
 
 # GLFW
@@ -40,26 +38,25 @@ if(NOT glfw3_FOUND AND NOT GLFW3_FOUND)
     message(FATAL_ERROR "GLFW not found")
 endif()
 
-# Intel OIDN (optional but recommended)
+# Intel OIDN
 find_package(OpenImageDenoise QUIET)
 
 if(OpenImageDenoise_FOUND)
     set(OIDN_FOUND TRUE)
     set(OIDN_LIBRARY OpenImageDenoise)
     add_definitions(-DUSE_OIDN)
-    message(STATUS "OIDN found - using Intel Open Image Denoise")
-    message(STATUS "OIDN library: ${OIDN_LIBRARY}")
+    message(STATUS "✓ OIDN found - Intel Open Image Denoise enabled")
+    message(STATUS "  Library: ${OIDN_LIBRARY}")
 else()
     set(OIDN_FOUND FALSE)
-    message(STATUS "OIDN not found - using fallback spatial denoiser")
-    message(STATUS "Install OIDN for better quality: https://www.openimagedenoise.org/")
+    message(STATUS "✗ OIDN not found - using spatial denoiser fallback")
+    message(STATUS "  Install: https://www.openimagedenoise.org/")
 endif()
 
 # ============================================
 # SOURCE FILES
 # ============================================
 
-# Core
 set(CORE_SOURCES
     src/core/Application.cpp
     src/core/Window.cpp
@@ -68,94 +65,93 @@ set(CORE_SOURCES
     src/core/Input.cpp
 )
 
-# Debug
 set(DEBUG_SOURCES
     src/debug/MemoryDebugger.cpp
 )
 
-# Module System
 set(MODULE_SYSTEM_SOURCES
     src/core/modules/Module.cpp
     src/core/modules/ModuleManager.cpp
 )
 
-# Modules
 set(MODULE_SOURCES
     src/modules/CoreModule.cpp
     src/modules/RenderingModule.cpp
     src/modules/SceneModule.cpp
-    src/modules/CameraModule.cpp
     src/modules/EditorModule.cpp
+    src/modules/GUIModule.cpp
 )
 
-# Math
-file(GLOB MATH_SOURCES "src/math/*.cpp")
+set(MATH_SOURCES
+    src/math/Vec2.cpp
+    src/math/Vec3.cpp
+    src/math/Mat4.cpp
+    src/math/Transform.cpp
+)
 
-# Renderer Base
-set(RENDERER_BASE_SOURCES
-    src/renderer/Framebuffer.cpp
+set(RENDERER_SOURCES
     src/renderer/Renderer.cpp
     src/renderer/Shader.cpp
-    src/renderer/Texture.cpp
-)
-
-# Path Tracing V2
-set(PATHTRACING_SOURCES
+    src/renderer/ResourceManager.cpp
+    src/renderer/RenderTarget.cpp
+    src/renderer/GPUBufferManager.cpp
+    
+    # Path tracing
     src/renderer/pathtracing/PathTracingPipeline.cpp
     src/renderer/pathtracing/PathTracerCore.cpp
     src/renderer/pathtracing/MaterialSystem.cpp
     src/renderer/pathtracing/LightingSystem.cpp
-    src/renderer/pathtracing/TileScheduler.cpp
-    src/renderer/pathtracing/AdaptiveSampler.cpp
-)
-
-# Temporal Accumulation
-set(ACCUMULATION_SOURCES
+    src/renderer/pathtracing/AdaptiveSampling.cpp
+    
+    # Accumulation
     src/renderer/accumulation/TemporalAccumulator.cpp
-)
-
-# Denoising
-set(DENOISING_SOURCES
+    
+    # Denoising
     src/renderer/denoising/DenoiserInterface.cpp
-    src/renderer/denoising/SpatialDenoiser.cpp
     src/renderer/denoising/OIDNDenoiser.cpp
-)
-
-# Post-Processing V2
-set(POSTPROCESSING_SOURCES
+    src/renderer/denoising/SpatialDenoiser.cpp
+    
+    # Post-processing
     src/renderer/postprocessing/PostProcessStack.cpp
-    src/renderer/postprocessing/BloomPass.cpp
-    src/renderer/postprocessing/TonemapPass.cpp
-    src/renderer/postprocessing/DOFPass.cpp
-    src/renderer/postprocessing/VignettePass.cpp
-    src/renderer/postprocessing/ChromaticAberrationPass.cpp
-    src/renderer/postprocessing/AutoExposurePass.cpp
+    src/renderer/postprocessing/Tonemap.cpp
+    src/renderer/postprocessing/Bloom.cpp
+    src/renderer/postprocessing/AutoExposure.cpp
 )
 
-set(RENDERER_SOURCES
-    ${RENDERER_BASE_SOURCES}
-    ${PATHTRACING_SOURCES}
-    ${ACCUMULATION_SOURCES}
-    ${DENOISING_SOURCES}
-    ${POSTPROCESSING_SOURCES}
+set(SCENE_SOURCES
+    src/scene/Scene.cpp
+    src/scene/SceneObject.cpp
+    src/scene/CameraBase.cpp
+    src/scene/EditorCamera.cpp
+    src/scene/Mesh.cpp
+    src/scene/MeshPrimitives.cpp
 )
 
-# Scene
-file(GLOB SCENE_SOURCES "src/scene/*.cpp")
+set(EDITOR_SOURCES
+    src/editor/Viewport.cpp
+    src/editor/Grid.cpp
+    src/editor/Gizmo.cpp
+)
 
-# Editor
-file(GLOB EDITOR_SOURCES "src/editor/*.cpp")
+set(GUI_SOURCES
+    src/gui/GUILayer.cpp
+    src/gui/MainMenuBar.cpp
+    src/gui/SceneHierarchyPanel.cpp
+    src/gui/PropertiesPanel.cpp
+    src/gui/RenderSettingsPanel.cpp
+    src/gui/ViewportPanel.cpp
+    src/gui/DeveloperPanel.cpp
+)
 
-# GUI
-file(GLOB GUI_SOURCES "src/gui/*.cpp")
+set(UTILS_SOURCES
+    src/utils/FileSystem.cpp
+)
 
-# Utils
-file(GLOB UTILS_SOURCES "src/utils/*.cpp")
-
-# Third Party
+# ImGui
 set(IMGUI_DIR "${CMAKE_SOURCE_DIR}/third_party/imgui")
 set(IMGUI_SOURCES
     ${IMGUI_DIR}/imgui.cpp
+    ${IMGUI_DIR}/imgui_demo.cpp
     ${IMGUI_DIR}/imgui_draw.cpp
     ${IMGUI_DIR}/imgui_tables.cpp
     ${IMGUI_DIR}/imgui_widgets.cpp
@@ -163,6 +159,7 @@ set(IMGUI_SOURCES
     ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
 )
 
+# ImGuizmo
 set(IMGUIZMO_DIR "${CMAKE_SOURCE_DIR}/third_party/ImGuizmo")
 set(IMGUIZMO_SOURCES
     ${IMGUIZMO_DIR}/ImGuizmo.cpp
@@ -212,7 +209,6 @@ add_executable(${PROJECT_NAME}
 
 target_link_libraries(${PROJECT_NAME} OpenGL::GL)
 
-# GLFW
 if(glfw3_FOUND)
     target_link_libraries(${PROJECT_NAME} glfw)
 elseif(GLFW3_FOUND)
@@ -220,7 +216,6 @@ elseif(GLFW3_FOUND)
     target_include_directories(${PROJECT_NAME} PRIVATE ${GLFW3_INCLUDE_DIRS})
 endif()
 
-# OIDN
 if(OIDN_FOUND)
     target_link_libraries(${PROJECT_NAME} ${OIDN_LIBRARY})
 endif()
@@ -251,7 +246,6 @@ endif()
 # POST-BUILD COMMANDS
 # ============================================
 
-# Copy shaders
 if(EXISTS "${CMAKE_SOURCE_DIR}/shaders")
     add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -261,7 +255,6 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/shaders")
     )
 endif()
 
-# Copy assets
 if(EXISTS "${CMAKE_SOURCE_DIR}/assets")
     add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -291,27 +284,43 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/assets")
 endif()
 
 # ============================================
-# INFORMATION
+# BUILD INFORMATION
 # ============================================
 
 message(STATUS "")
-message(STATUS "============================================")
-message(STATUS "MiniGPU V2 - GPU Path Tracer Configuration")
-message(STATUS "============================================")
-message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
-message(STATUS "C++ Standard: C++${CMAKE_CXX_STANDARD}")
-message(STATUS "Compiler: ${CMAKE_CXX_COMPILER_ID}")
+message(STATUS "═══════════════════════════════════════════")
+message(STATUS "  MiniGPU V2 - GPU Path Tracer")
+message(STATUS "═══════════════════════════════════════════")
+message(STATUS "Build:     ${CMAKE_BUILD_TYPE}")
+message(STATUS "C++:       ${CMAKE_CXX_STANDARD}")
+message(STATUS "Compiler:  ${CMAKE_CXX_COMPILER_ID}")
+message(STATUS "")
+message(STATUS "Dependencies:")
+message(STATUS "  OpenGL:  ✓")
+message(STATUS "  GLFW:    ✓")
+if(OIDN_FOUND)
+    message(STATUS "  OIDN:    ✓ (Intel Open Image Denoise)")
+else()
+    message(STATUS "  OIDN:    ✗ (Spatial fallback)")
+endif()
 message(STATUS "")
 message(STATUS "Features:")
-message(STATUS "  GLFW:  ${glfw3_FOUND}")
-message(STATUS "  OIDN:  ${OIDN_FOUND}")
+message(STATUS "  • PBR path tracing (GGX + Lambertian)")
+message(STATUS "  • Temporal accumulation")
+message(STATUS "  • Motion vectors & reprojection")
+message(STATUS "  • Adaptive sampling")
+message(STATUS "  • FP16 HDR buffers (50% memory)")
+message(STATUS "  • ACES tonemapping")
+message(STATUS "  • Bloom & post-processing")
+message(STATUS "  • Depth of field")
+message(STATUS "  • Auto-exposure")
+message(STATUS "  • Chromatic aberration")
+if(OIDN_FOUND)
+    message(STATUS "  • Intel OIDN denoising")
+else()
+    message(STATUS "  • Spatial denoising")
+endif()
 message(STATUS "")
-message(STATUS "Optimizations:")
-message(STATUS "  Tile-based rendering:   ON")
-message(STATUS "  Adaptive sampling:      ON")
-message(STATUS "  Temporal accumulation:  ON")
-message(STATUS "  FP16 buffers:          ON")
-message(STATUS "")
-message(STATUS "Target: 60+ FPS @ 1080p")
-message(STATUS "============================================")
+message(STATUS "Target: 60 FPS @ 1080p")
+message(STATUS "═══════════════════════════════════════════")
 message(STATUS "")

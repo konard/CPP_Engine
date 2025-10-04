@@ -1,161 +1,104 @@
 #pragma once
 
-#include "Shader.h"
-#include "math/Vec2.h"
-#include "math/Vec3.h"
-#include "scene/CameraBase.h"
-#include "renderer/pathtracing/PathTracingPipeline.h"
 #include <memory>
 
-class Scene;
-class Object;
+namespace MiniGPU {
+    class CameraBase;
+}
 
-enum class RenderMode {
-    PathTracing,
-    Wireframe,
-    Normals,
-    Depth,
-    Lit
-};
+class Scene;
+class ResourceManager;
+
+namespace PathTracing {
+    class PathTracingPipeline;
+}
 
 class Renderer {
 public:
     Renderer();
     ~Renderer();
     
+    void initialize(int width, int height);
+    void resize(int width, int height);
     void render(const Scene& scene, const MiniGPU::CameraBase& camera);
-    void clear();
-    void reloadShaders();
     
-    void setViewportSize(int width, int height);
-    Vec2 getViewportSize() const { return m_viewportSize; }
-    
-    void setRenderMode(RenderMode mode);
-    RenderMode getRenderMode() const { return m_renderMode; }
-    
-    void setSamplesPerPixel(int spp);
-    void setMaxBounces(int bounces);
-    int getSamplesPerPixel() const;
-    int getMaxBounces() const;
-    
-    void setExposure(float exposure);
-    float getExposure() const;
-    void setACESToneMap(bool enable);
-    bool isACESToneMapEnabled() const;
-    
-    float getFPS() const { return m_fps; }
-    int getDrawCalls() const { return m_drawCalls; }
-    int getAccumulatedSamples() const;
-    
-    void renderSelectionOutline(const Object& object, const MiniGPU::CameraBase& camera);
-    void renderHoverOutline(const Object& object, const MiniGPU::CameraBase& camera);
-    
-    unsigned int getDisplayTexture() const;
-    
+    unsigned int getOutputTexture() const;
     void resetAccumulation();
     
-    void setShowGrid(bool show) { m_showGrid = show; }
-    bool getShowGrid() const { return m_showGrid; }
+    // Quality settings
+    void setSamplesPerFrame(int samples);
+    void setMaxBounces(int bounces);
+    void setUseFP16(bool enable);
     
-    // V2 additions
-    const PathTracing::RenderStats& getRenderStats() const;
-    
-    void setQuality(PathTracing::Quality quality);
-    PathTracing::Quality getQuality() const;
-    
-    void setTileRendering(bool enable);
-    bool isTileRenderingEnabled() const;
-    
-    void setAdaptiveSampling(bool enable);
-    bool isAdaptiveSamplingEnabled() const;
-    
-    void setTemporalAccumulation(bool enable);
-    bool isTemporalAccumulationEnabled() const;
-    
-    void setFP16Buffers(bool enable);
-    bool isFP16BuffersEnabled() const;
-    
-    void setBloom(bool enable);
-    bool isBloomEnabled() const;
-    float getBloomIntensity() const;
-    void setBloomIntensity(float intensity);
-    float getBloomThreshold() const;
-    void setBloomThreshold(float threshold);
-    
-    void setDOF(bool enable);
-    bool isDOFEnabled() const;
-    float getFocusDistance() const;
-    void setFocusDistance(float distance);
-    float getAperture() const;
-    void setAperture(float aperture);
-    
-    void setAutoExposure(bool enable);
-    bool isAutoExposureEnabled() const;
-    
-    void setVignette(bool enable);
-    bool isVignetteEnabled() const;
-    
-    void setChromaticAberration(bool enable);
-    bool isChromaticAberrationEnabled() const;
-
+    // Denoising
     void setDenoise(bool enable);
     bool isDenoiseEnabled() const;
     bool hasOIDN() const;
     
-    // struct MemoryStats {
-    //     float texture_memory_mb = 0.0f;
-    //     float buffer_memory_mb = 0.0f;
-    //     float total_memory_mb = 0.0f;
-    // };
+    // Adaptive sampling
+    void setAdaptiveSampling(bool enable);
+    bool isAdaptiveSamplingEnabled() const;
+    
+    // Auto exposure
+    void setAutoExposure(bool enable);
+    bool isAutoExposureEnabled() const;
+    
+    // Post-processing
+    void setACESToneMap(bool enable) { m_aces_tonemap = enable; }
+    bool isACESToneMapEnabled() const { return m_aces_tonemap; }
+    
+    void setBloom(bool enable);
+    bool isBloomEnabled() const { return m_bloom_enabled; }
+    void setBloomIntensity(float intensity) { m_bloom_intensity = intensity; }
+    float getBloomIntensity() const { return m_bloom_intensity; }
+    void setBloomThreshold(float threshold) { m_bloom_threshold = threshold; }
+    float getBloomThreshold() const { return m_bloom_threshold; }
+    
+    void setDOF(bool enable);
+    bool isDOFEnabled() const { return m_dof_enabled; }
+    void setFocusDistance(float distance);
+    float getFocusDistance() const { return m_focus_distance; }
+    void setAperture(float aperture);
+    float getAperture() const { return m_aperture; }
+    
+    void setChromaticAberration(bool enable);
+    bool isChromaticAberrationEnabled() const { return m_chromatic_aberration; }
+    
+    void setVignette(bool enable);
+    bool isVignetteEnabled() const { return m_vignette_enabled; }
+    
+    void setExposure(float exposure);
+    float getExposure() const { return m_exposure; }
+    
+    // Performance
+    int getAccumulatedFrames() const;
+    float getRenderTime() const;
+    float getDenoiseTime() const;
+    int getFrameCount() const { return m_frame_count; }
+    
+    // Debug
+    void reloadShaders();
+    
+    ResourceManager* getResourceManager() const { return m_resource_manager.get(); }
 
 private:
-    void loadShaders();
-    void createGrid();
-    void createDisplayTexture();
-    void renderWireframeMode(const Scene& scene, const MiniGPU::CameraBase& camera);
-    void renderNormalsMode(const Scene& scene, const MiniGPU::CameraBase& camera);
-    void renderGrid(const MiniGPU::CameraBase& camera);
-    void renderSelectionOutlineInternal(const Object& object, const MiniGPU::CameraBase& camera, const Vec3& color);
-    void updateStats();
-    void renderObjectWireframe(const Object& object);
-    void renderSphereWireframe();
-    void renderCubeWireframe();
-    void renderPlaneWireframe();
+    std::unique_ptr<PathTracing::PathTracingPipeline> m_pipeline;
+    std::unique_ptr<ResourceManager> m_resource_manager;
     
-    std::shared_ptr<Shader> m_wireframeShader;
-    std::shared_ptr<Shader> m_gridShader;
-    std::shared_ptr<Shader> m_outlineShader;
+    int m_width = 0;
+    int m_height = 0;
+    int m_frame_count = 0;
     
-    std::unique_ptr<PathTracing::PathTracingPipeline> m_pt_pipeline;
+    // Post-processing settings
+    bool m_aces_tonemap = true;
+    bool m_bloom_enabled = false;
+    bool m_dof_enabled = false;
+    bool m_chromatic_aberration = false;
+    bool m_vignette_enabled = false;
     
-    RenderMode m_renderMode = RenderMode::PathTracing;
-    Vec2 m_viewportSize{1280, 720};
-    
-    unsigned int m_gridVAO = 0;
-    unsigned int m_gridVBO = 0;
-    unsigned int m_gridIBO = 0;
-    int m_gridIndexCount = 0;
-    
-    unsigned int m_displayTexture = 0;
-    unsigned int m_displayFramebuffer = 0;
-    
-    bool m_showGrid = true;
-    
-    float m_fps = 0.0f;
-    int m_drawCalls = 0;
-
-    unsigned int m_sphereWireVAO = 0;
-    unsigned int m_sphereWireVBO = 0;
-    unsigned int m_sphereWireIBO = 0;
-    int m_sphereWireIndexCount = 0;
-    
-    unsigned int m_cubeWireVAO = 0;
-    unsigned int m_cubeWireVBO = 0;
-    unsigned int m_cubeWireIBO = 0;
-    
-    unsigned int m_planeWireVAO = 0;
-    unsigned int m_planeWireVBO = 0;
-    int m_planeWireVertexCount = 0;
-    
-    void createWireframeGeometry();
+    float m_exposure = 1.0f;
+    float m_bloom_intensity = 0.5f;
+    float m_bloom_threshold = 1.0f;
+    float m_focus_distance = 10.0f;
+    float m_aperture = 0.1f;
 };

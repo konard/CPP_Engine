@@ -2,54 +2,21 @@
 
 #include <memory>
 
-class Scene;
-namespace MiniGPU { class CameraBase; }
+namespace MiniGPU {
+    class CameraBase;
+}
 
 namespace PathTracing {
 
+class Scene;
 class PathTracerCore;
 class MaterialSystem;
 class LightingSystem;
 class TemporalAccumulator;
 class DenoiserInterface;
 class PostProcessStack;
-
-enum class Quality {
-    Preview, 
-    Interactive, 
-    High, 
-    Final
-};
-
-struct PipelineConfig {
-    Quality quality = Quality::Interactive;
-    int max_bounces = 8;
-    int target_spp = 32;
-    bool enable_denoise = true;
-    bool enable_bloom = true;
-    bool enable_dof = false;
-    bool enable_auto_exposure = true;
-    
-    // V2 additions
-    bool enable_temporal_accumulation = true;
-    bool use_tile_rendering = true;
-    bool use_adaptive_sampling = true;
-    bool use_fp16_buffers = true;
-    float variance_threshold = 0.01f;
-    bool enable_vignette = false;
-    bool enable_chromatic_aberration = false;
-};
-
-struct RenderStats {
-    float frame_time_ms = 0.0f;
-    float path_trace_ms = 0.0f;
-    float accumulation_ms = 0.0f;
-    float denoise_ms = 0.0f;
-    float post_process_ms = 0.0f;
-    int total_samples = 0;
-    int samples_this_frame = 0;
-    float convergence = 0.0f;
-};
+class AdaptiveSampling;
+class AutoExposure;
 
 class PathTracingPipeline {
 public:
@@ -58,55 +25,101 @@ public:
     
     void initialize(int width, int height);
     void resize(int width, int height);
-    
     void render(const Scene& scene, const MiniGPU::CameraBase& camera);
     
-    unsigned int get_output_texture() const;
+    unsigned int get_output_texture() const { return m_final_output; }
     
-    void set_config(const PipelineConfig& config);
-    PipelineConfig& config() { return m_config; }
-    const PipelineConfig& config() const { return m_config; }
+    // Rendering settings
+    void set_samples_per_frame(int samples) { m_samples_per_frame = samples; }
+    void set_max_bounces(int bounces) { m_max_bounces = bounces; }
+    void set_use_fp16(bool enable) { m_use_fp16 = enable; }
     
-    int get_accumulated_samples() const;
-    bool is_converged() const;
+    // Accumulation
     void reset_accumulation();
+    int get_accumulated_frames() const { return m_accumulated_frames; }
+    
+    // Denoising
+    void set_denoise_enabled(bool enable) { m_denoise_enabled = enable; }
+    bool is_denoise_enabled() const { return m_denoise_enabled; }
+    
+    // Adaptive sampling
+    void set_adaptive_sampling(bool enable) { m_adaptive_sampling = enable; }
+    bool is_adaptive_sampling() const { return m_adaptive_sampling; }
+    
+    // Auto exposure
+    void set_auto_exposure(bool enable) { m_auto_exposure = enable; }
+    bool is_auto_exposure() const { return m_auto_exposure; }
+    float get_computed_exposure() const;
+    
+    // Post-processing
+    void set_bloom_enabled(bool enable);
+    void set_dof_enabled(bool enable);
+    void set_chromatic_aberration(bool enable);
+    void set_vignette_enabled(bool enable);
     
     void set_exposure(float exposure);
-    float get_exposure() const;
-    void set_aces_tonemap(bool enable);
-    bool is_aces_tonemap_enabled() const;
+    void set_focus_distance(float distance);
+    void set_aperture(float aperture);
     
-    const RenderStats& get_stats() const { return m_stats; }
-    float get_render_time_ms() const { return m_stats.frame_time_ms; }
+    // Performance
+    float get_render_time() const { return m_render_time; }
+    float get_denoise_time() const { return m_denoise_time; }
     
+    bool has_oidn() const;
+
 private:
-    void determine_sampling_strategy();
-    void render_path_trace_pass(const Scene& scene, const MiniGPU::CameraBase& camera);
-    void render_accumulation_pass(const MiniGPU::CameraBase& camera);
-    void render_denoise_pass();
-    void render_post_process_pass();
-    
     void detect_scene_changes(const Scene& scene, const MiniGPU::CameraBase& camera);
     void update_motion_vectors(const MiniGPU::CameraBase& camera);
+    void determine_sampling_strategy();
+    void render_path_traced_frame(const Scene& scene, const MiniGPU::CameraBase& camera);
+    void apply_temporal_accumulation();
+    void apply_denoising();
+    void apply_post_processing();
+
+private:
+    int m_width = 0;
+    int m_height = 0;
     
+    // Core components
     std::unique_ptr<PathTracerCore> m_path_tracer;
     std::unique_ptr<MaterialSystem> m_materials;
     std::unique_ptr<LightingSystem> m_lighting;
     std::unique_ptr<TemporalAccumulator> m_accumulator;
     std::unique_ptr<DenoiserInterface> m_denoiser;
     std::unique_ptr<PostProcessStack> m_post_process;
+    std::unique_ptr<AdaptiveSampling> m_adaptive;
+    std::unique_ptr<AutoExposure> m_auto_exp;
     
-    PipelineConfig m_config;
-    RenderStats m_stats;
+    // Render targets
+    unsigned int m_raw_output = 0;
+    unsigned int m_accumulated_output = 0;
+    unsigned int m_denoised_output = 0;
+    unsigned int m_final_output = 0;
     
-    int m_accumulated_samples = 0;
-    int m_current_spp = 1;
+    unsigned int m_motion_vectors = 0;
+    unsigned int m_depth_buffer = 0;
     
-    int m_frame_index = 0;
-    bool m_scene_changed = true;
+    // Settings
+    int m_samples_per_frame = 1;
+    int m_max_bounces = 8;
+    int m_accumulated_frames = 0;
     
-    int m_width = 0;
-    int m_height = 0;
+    bool m_use_fp16 = true;
+    bool m_denoise_enabled = true;
+    bool m_adaptive_sampling = true;
+    bool m_auto_exposure = false;
+    
+    // Performance tracking
+    float m_render_time = 0.0f;
+    float m_denoise_time = 0.0f;
+    
+    // Previous frame data
+    struct {
+        float view_matrix[16];
+        float proj_matrix[16];
+        int object_count;
+        uint64_t scene_hash;
+    } m_previous_frame;
 };
 
 } // namespace PathTracing
