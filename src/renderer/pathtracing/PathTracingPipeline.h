@@ -19,7 +19,6 @@ enum class Quality {
     Interactive, 
     High, 
     Final
-
 };
 
 struct PipelineConfig {
@@ -30,6 +29,26 @@ struct PipelineConfig {
     bool enable_bloom = true;
     bool enable_dof = false;
     bool enable_auto_exposure = true;
+    
+    // V2 additions
+    bool enable_temporal_accumulation = true;
+    bool use_tile_rendering = true;
+    bool use_adaptive_sampling = true;
+    bool use_fp16_buffers = true;
+    float variance_threshold = 0.01f;
+    bool enable_vignette = false;
+    bool enable_chromatic_aberration = false;
+};
+
+struct RenderStats {
+    float frame_time_ms = 0.0f;
+    float path_trace_ms = 0.0f;
+    float accumulation_ms = 0.0f;
+    float denoise_ms = 0.0f;
+    float post_process_ms = 0.0f;
+    int total_samples = 0;
+    int samples_this_frame = 0;
+    float convergence = 0.0f;
 };
 
 class PathTracingPipeline {
@@ -44,27 +63,24 @@ public:
     
     unsigned int get_output_texture() const;
     
-    // Configuration
     void set_config(const PipelineConfig& config);
     PipelineConfig& config() { return m_config; }
     const PipelineConfig& config() const { return m_config; }
     
-    // Progressive state
     int get_accumulated_samples() const;
     bool is_converged() const;
     void reset_accumulation();
     
-    // Post-process settings
     void set_exposure(float exposure);
     float get_exposure() const;
     void set_aces_tonemap(bool enable);
     bool is_aces_tonemap_enabled() const;
     
-    // Stats
-    float get_render_time_ms() const { return m_render_time_ms; }
+    const RenderStats& get_stats() const { return m_stats; }
+    float get_render_time_ms() const { return m_stats.frame_time_ms; }
     
 private:
-    void determine_current_spp();
+    void determine_sampling_strategy();
     void render_path_trace_pass(const Scene& scene, const MiniGPU::CameraBase& camera);
     void render_accumulation_pass(const MiniGPU::CameraBase& camera);
     void render_denoise_pass();
@@ -81,19 +97,14 @@ private:
     std::unique_ptr<PostProcessStack> m_post_process;
     
     PipelineConfig m_config;
+    RenderStats m_stats;
     
-    // Progressive refinement
     int m_accumulated_samples = 0;
     int m_current_spp = 1;
     
-    // Frame tracking
     int m_frame_index = 0;
     bool m_scene_changed = true;
     
-    // Timing
-    float m_render_time_ms = 0.0f;
-    
-    // Viewport
     int m_width = 0;
     int m_height = 0;
 };

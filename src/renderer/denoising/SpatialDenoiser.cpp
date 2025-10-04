@@ -88,7 +88,7 @@ void SpatialDenoiser::resize(int width, int height) {
 }
 
 void SpatialDenoiser::load_shader() {
-    m_shader = ResourceManager::instance().loadShader(
+    m_shader = Rendering::ResourceManager::instance().load_shader(
         "spatial_denoise",
         "shaders/fullscreen.vert",
         "shaders/spatial_denoise.frag"

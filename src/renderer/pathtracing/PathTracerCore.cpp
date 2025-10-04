@@ -1,3 +1,4 @@
+#include "renderer/pathtracing/PathTracerCore.h"
 #include "renderer/pathtracing/TileScheduler.h"
 #include "renderer/Shader.h"
 #include "scene/Scene.h"
@@ -55,7 +56,7 @@ void PathTracerCore::resize(int width, int height) {
 }
 
 void PathTracerCore::load_shader() {
-    m_shader = ResourceManager::instance().loadShader(
+    m_shader = Rendering::ResourceManager::instance().load_shader(
         "pathtracer_v2",
         "shaders/pathtracer_advanced.vert",
         "shaders/pathtracer_advanced.frag"
@@ -153,16 +154,16 @@ void PathTracerCore::trace_tile(const Scene& scene, const MiniGPU::CameraBase& c
 void PathTracerCore::bind_uniforms(const MiniGPU::CameraBase& camera, 
                                    int spp, int max_bounces, int frame_index) {
     m_shader->setVec3("u_cameraPos", camera.get_position());
-    m_shader->setMat4("u_cameraToWorld", camera.get_camera_to_world());
-    m_shader->setMat4("u_invProjection", camera.get_inverse_projection());
+    m_shader->setMat4("u_cameraToWorld", camera.getCameraToWorld());
+    m_shader->setMat4("u_invProjection", camera.getInverseProjection());
     
     m_shader->setInt("u_samplesPerPixel", spp);
     m_shader->setInt("u_maxBounces", max_bounces);
     m_shader->setInt("u_frameIndex", frame_index);
-    m_shader->setVec2("u_resolution", Vec2{
-        static_cast<float>(m_width), 
+    m_shader->setVec2("u_resolution", Vec2(
+        static_cast<float>(m_width),
         static_cast<float>(m_height)
-    });
+    ));
     
     static int random_seed = 0;
     random_seed = (random_seed + 1) % 10000;
@@ -287,7 +288,7 @@ void PathTracerCore::update_scene(const Scene& scene) {
 }
 
 void PathTracerCore::reload_shaders() {
-    ResourceManager::instance().clearShaders();
+    Rendering::ResourceManager::instance().clear_shaders();
     load_shader();
 }
 

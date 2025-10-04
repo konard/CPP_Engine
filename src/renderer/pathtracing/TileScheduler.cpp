@@ -1,4 +1,4 @@
-#include <TileScheduler.h>
+#include <renderer/pathtracing/TileScheduler.h>
 
 namespace PathTracing {
 

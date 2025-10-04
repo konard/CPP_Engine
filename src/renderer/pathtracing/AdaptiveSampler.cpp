@@ -1,7 +1,7 @@
 #include "utils/ResourceManager.h"
 #include "core/Logger.h"
 #include <glad/glad.h>
-#include "postprocessing/AdaptiveSampler.h"
+#include "renderer/pathtracing/AdaptiveSampler.h"
 #include <algorithm>
 #include <numeric>
 #include <array>
@@ -90,7 +90,7 @@ void AdaptiveSampler::create_resources() {
 }
 
 void AdaptiveSampler::load_shader() {
-    m_variance_shader = ResourceManager::instance().loadShader(
+    m_variance_shader = Rendering::ResourceManager::instance().load_shader(
         "variance_estimation",
         "shaders/fullscreen.vert",
         "shaders/variance_estimation.frag"

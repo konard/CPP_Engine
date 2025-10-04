@@ -97,48 +97,65 @@ public:
     
     void setChromaticAberration(bool enable);
     bool isChromaticAberrationEnabled() const;
-    
+
     void setDenoise(bool enable);
     bool isDenoiseEnabled() const;
     bool hasOIDN() const;
     
-    struct MemoryStats {
-        float texture_memory_mb = 0.0f;
-        float buffer_memory_mb = 0.0f;
-        float total_memory_mb = 0.0f;
-    };
-    
-    MemoryStats getMemoryStats() const;
-    
+    // struct MemoryStats {
+    //     float texture_memory_mb = 0.0f;
+    //     float buffer_memory_mb = 0.0f;
+    //     float total_memory_mb = 0.0f;
+    // };
+
 private:
     void loadShaders();
     void createGrid();
     void createDisplayTexture();
-    void updateStats();
-    
     void renderWireframeMode(const Scene& scene, const MiniGPU::CameraBase& camera);
     void renderNormalsMode(const Scene& scene, const MiniGPU::CameraBase& camera);
     void renderGrid(const MiniGPU::CameraBase& camera);
-    
-    std::unique_ptr<PathTracing::PathTracingPipeline> m_pt_pipeline;
+    void renderSelectionOutlineInternal(const Object& object, const MiniGPU::CameraBase& camera, const Vec3& color);
+    void updateStats();
+    void renderObjectWireframe(const Object& object);
+    void renderSphereWireframe();
+    void renderCubeWireframe();
+    void renderPlaneWireframe();
     
     std::shared_ptr<Shader> m_wireframeShader;
     std::shared_ptr<Shader> m_gridShader;
     std::shared_ptr<Shader> m_outlineShader;
     
-    unsigned int m_displayTexture = 0;
-    unsigned int m_displayFramebuffer = 0;
+    std::unique_ptr<PathTracing::PathTracingPipeline> m_pt_pipeline;
+    
+    RenderMode m_renderMode = RenderMode::PathTracing;
+    Vec2 m_viewportSize{1280, 720};
     
     unsigned int m_gridVAO = 0;
     unsigned int m_gridVBO = 0;
     unsigned int m_gridIBO = 0;
     int m_gridIndexCount = 0;
     
-    Vec2 m_viewportSize{1280.0f, 720.0f};
-    RenderMode m_renderMode = RenderMode::Lit;
+    unsigned int m_displayTexture = 0;
+    unsigned int m_displayFramebuffer = 0;
     
     bool m_showGrid = true;
     
-    float m_fps = 60.0f;
+    float m_fps = 0.0f;
     int m_drawCalls = 0;
+
+    unsigned int m_sphereWireVAO = 0;
+    unsigned int m_sphereWireVBO = 0;
+    unsigned int m_sphereWireIBO = 0;
+    int m_sphereWireIndexCount = 0;
+    
+    unsigned int m_cubeWireVAO = 0;
+    unsigned int m_cubeWireVBO = 0;
+    unsigned int m_cubeWireIBO = 0;
+    
+    unsigned int m_planeWireVAO = 0;
+    unsigned int m_planeWireVBO = 0;
+    int m_planeWireVertexCount = 0;
+    
+    void createWireframeGeometry();
 };

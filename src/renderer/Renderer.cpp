@@ -9,6 +9,13 @@
 #include "debug/MemoryDebugger.h"
 #include <glad/glad.h>
 
+#include <cmath>  
+
+#ifndef M_PI
+    #define M_PI 3.14159265358979323846
+#endif
+
+
 Renderer::Renderer() {
     MEM_DEBUG_INIT("Renderer");
     
@@ -38,6 +45,7 @@ Renderer::Renderer() {
     );
     
     createGrid();
+    createWireframeGeometry();
     createDisplayTexture();
     loadShaders();
     
@@ -54,6 +62,17 @@ Renderer::~Renderer() {
     if (m_gridVAO) glDeleteVertexArrays(1, &m_gridVAO);
     if (m_gridVBO) glDeleteBuffers(1, &m_gridVBO);
     if (m_gridIBO) glDeleteBuffers(1, &m_gridIBO);
+
+    if (m_sphereWireVAO) glDeleteVertexArrays(1, &m_sphereWireVAO);
+    if (m_sphereWireVBO) glDeleteBuffers(1, &m_sphereWireVBO);
+    if (m_sphereWireIBO) glDeleteBuffers(1, &m_sphereWireIBO);
+    
+    if (m_cubeWireVAO) glDeleteVertexArrays(1, &m_cubeWireVAO);
+    if (m_cubeWireVBO) glDeleteBuffers(1, &m_cubeWireVBO);
+    if (m_cubeWireIBO) glDeleteBuffers(1, &m_cubeWireIBO);
+    
+    if (m_planeWireVAO) glDeleteVertexArrays(1, &m_planeWireVAO);
+    if (m_planeWireVBO) glDeleteBuffers(1, &m_planeWireVBO);
 }
 
 void Renderer::clear() {
@@ -206,7 +225,7 @@ void Renderer::reloadShaders() {
     
     LOG_INFO("Reloading shaders");
     
-    ResourceManager::instance().clearShaders();
+    Rendering::ResourceManager::instance().clear_shaders();
     loadShaders();
     
     if (m_pt_pipeline) {
@@ -217,19 +236,19 @@ void Renderer::reloadShaders() {
 }
 
 void Renderer::loadShaders() {
-    m_wireframeShader = ResourceManager::instance().loadShader(
+    m_wireframeShader = Rendering::ResourceManager::instance().load_shader(
         "wireframe",
         "shaders/wireframe.vert",
         "shaders/wireframe.frag"
     );
     
-    m_gridShader = ResourceManager::instance().loadShader(
+    m_gridShader = Rendering::ResourceManager::instance().load_shader(
         "grid",
         "shaders/grid.vert",
         "shaders/grid.frag"
     );
     
-    m_outlineShader = ResourceManager::instance().loadShader(
+    m_outlineShader = Rendering::ResourceManager::instance().load_shader(
         "outline",
         "shaders/outline.vert",
         "shaders/outline.frag"
@@ -262,6 +281,161 @@ void Renderer::renderWireframeMode(const Scene& scene, const MiniGPU::CameraBase
     glEnable(GL_CULL_FACE);
 }
 
+void Renderer::createWireframeGeometry() {
+    // ===== SPHERE WIREFRAME =====
+    {
+        const int segments = 16;
+        const int rings = 12;
+        
+        std::vector<Vec3> vertices;
+        std::vector<unsigned int> indices;
+        
+        for (int i = 0; i <= rings; ++i) {
+            float phi = M_PI * float(i) / float(rings);
+            for (int j = 0; j <= segments; ++j) {
+                float theta = 2.0f * M_PI * float(j) / float(segments);
+                
+                float x = std::sin(phi) * std::cos(theta);
+                float y = std::cos(phi);
+                float z = std::sin(phi) * std::sin(theta);
+                
+                vertices.push_back(Vec3{x, y, z});
+            }
+        }
+        
+        for (int i = 0; i < rings; ++i) {
+            for (int j = 0; j < segments; ++j) {
+                int curr = i * (segments + 1) + j;
+                int next = curr + segments + 1;
+                
+                indices.push_back(curr);
+                indices.push_back(curr + 1);
+                
+                indices.push_back(curr);
+                indices.push_back(next);
+            }
+        }
+        
+        m_sphereWireIndexCount = static_cast<int>(indices.size());
+        
+        glGenVertexArrays(1, &m_sphereWireVAO);
+        glGenBuffers(1, &m_sphereWireVBO);
+        glGenBuffers(1, &m_sphereWireIBO);
+        
+        glBindVertexArray(m_sphereWireVAO);
+        
+        glBindBuffer(GL_ARRAY_BUFFER, m_sphereWireVBO);
+        glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(Vec3), 
+                     vertices.data(), GL_STATIC_DRAW);
+        
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_sphereWireIBO);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), 
+                     indices.data(), GL_STATIC_DRAW);
+        
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vec3), nullptr);
+        glEnableVertexAttribArray(0);
+        
+        glBindVertexArray(0);
+    }
+    
+    // ===== CUBE WIREFRAME =====
+    {
+        Vec3 vertices[] = {
+            {-0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, -0.5f},
+            {0.5f,  0.5f, -0.5f}, {-0.5f,  0.5f, -0.5f},
+            {-0.5f, -0.5f,  0.5f}, {0.5f, -0.5f,  0.5f},
+            {0.5f,  0.5f,  0.5f}, {-0.5f,  0.5f,  0.5f}
+        };
+        
+        unsigned int indices[] = {
+            0,1, 1,2, 2,3, 3,0,
+            4,5, 5,6, 6,7, 7,4,
+            0,4, 1,5, 2,6, 3,7
+        };
+        
+        glGenVertexArrays(1, &m_cubeWireVAO);
+        glGenBuffers(1, &m_cubeWireVBO);
+        glGenBuffers(1, &m_cubeWireIBO);
+        
+        glBindVertexArray(m_cubeWireVAO);
+        
+        glBindBuffer(GL_ARRAY_BUFFER, m_cubeWireVBO);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+        
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_cubeWireIBO);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+        
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vec3), nullptr);
+        glEnableVertexAttribArray(0);
+        
+        glBindVertexArray(0);
+    }
+    
+    // ===== PLANE WIREFRAME =====
+    {
+        const int gridSize = 5;
+        std::vector<Vec3> vertices;
+        
+        for (int i = -gridSize; i <= gridSize; ++i) {
+            float t = float(i) / float(gridSize);
+            vertices.push_back(Vec3{-0.5f, 0, t * 0.5f});
+            vertices.push_back(Vec3{0.5f, 0, t * 0.5f});
+            vertices.push_back(Vec3{t * 0.5f, 0, -0.5f});
+            vertices.push_back(Vec3{t * 0.5f, 0, 0.5f});
+        }
+        
+        m_planeWireVertexCount = static_cast<int>(vertices.size());
+        
+        glGenVertexArrays(1, &m_planeWireVAO);
+        glGenBuffers(1, &m_planeWireVBO);
+        
+        glBindVertexArray(m_planeWireVAO);
+        
+        glBindBuffer(GL_ARRAY_BUFFER, m_planeWireVBO);
+        glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(Vec3), 
+                     vertices.data(), GL_STATIC_DRAW);
+        
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vec3), nullptr);
+        glEnableVertexAttribArray(0);
+        
+        glBindVertexArray(0);
+    }
+}
+
+void Renderer::renderObjectWireframe(const Object& object) {
+    switch (object.getType()) {
+        case ObjectType::Sphere:
+            renderSphereWireframe();
+            break;
+        case ObjectType::Cube:
+            renderCubeWireframe();
+            break;
+        case ObjectType::Plane:
+            renderPlaneWireframe();
+            break;
+        default:
+            break;
+    }
+}
+
+void Renderer::renderSphereWireframe() {
+    glBindVertexArray(m_sphereWireVAO);
+    glDrawElements(GL_LINES, m_sphereWireIndexCount, GL_UNSIGNED_INT, nullptr);
+    glBindVertexArray(0);
+}
+
+void Renderer::renderCubeWireframe() {
+    glBindVertexArray(m_cubeWireVAO);
+    glDrawElements(GL_LINES, 24, GL_UNSIGNED_INT, nullptr);
+    glBindVertexArray(0);
+}
+
+void Renderer::renderPlaneWireframe() {
+    glBindVertexArray(m_planeWireVAO);
+    glDrawArrays(GL_LINES, 0, m_planeWireVertexCount);
+    glBindVertexArray(0);
+}
+
 void Renderer::renderNormalsMode(const Scene&, const MiniGPU::CameraBase&) {
     // TODO: Implement normals visualization
 }
@@ -290,12 +464,52 @@ void Renderer::renderGrid(const MiniGPU::CameraBase& camera) {
     glDisable(GL_BLEND);
 }
 
-void Renderer::renderSelectionOutline(const Object&, const MiniGPU::CameraBase&) {
-    // TODO: Implement selection outline
+void Renderer::renderSelectionOutline(const Object& object, const MiniGPU::CameraBase& camera) {
+    if (!m_wireframeShader->isValid()) return;
+    
+    glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+    glLineWidth(2.0f);
+    
+    m_wireframeShader->use();
+    
+    Mat4 model = object.getTransform().getMatrix();
+    Mat4 view = camera.get_view_matrix();
+    Mat4 proj = camera.get_projection_matrix();
+    Mat4 mvp = proj * view * model;
+    
+    m_wireframeShader->setMat4("u_mvp", mvp);
+    m_wireframeShader->setVec3("u_color", Vec3{1.0f, 0.5f, 0.0f});
+    
+    renderObjectWireframe(object);
+    
+    m_wireframeShader->unuse();
+    
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    glLineWidth(1.0f);
 }
 
-void Renderer::renderHoverOutline(const Object&, const MiniGPU::CameraBase&) {
-    // TODO: Implement hover outline
+void Renderer::renderHoverOutline(const Object& object, const MiniGPU::CameraBase& camera) {
+    if (!m_wireframeShader->isValid()) return;
+    
+    glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+    glLineWidth(1.5f);
+    
+    m_wireframeShader->use();
+    
+    Mat4 model = object.getTransform().getMatrix();
+    Mat4 view = camera.get_view_matrix();
+    Mat4 proj = camera.get_projection_matrix();
+    Mat4 mvp = proj * view * model;
+    
+    m_wireframeShader->setMat4("u_mvp", mvp);
+    m_wireframeShader->setVec3("u_color", Vec3{0.8f, 0.8f, 0.8f});
+    
+    renderObjectWireframe(object);
+    
+    m_wireframeShader->unuse();
+    
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    glLineWidth(1.0f);
 }
 
 void Renderer::createGrid() {
@@ -542,10 +756,10 @@ bool Renderer::hasOIDN() const {
 #endif
 }
 
-Renderer::MemoryStats Renderer::getMemoryStats() const {
-    MemoryStats stats;
-    stats.texture_memory_mb = 28.0f; // Approximate
-    stats.buffer_memory_mb = 2.0f;
-    stats.total_memory_mb = 30.0f;
-    return stats;
-}
+// Renderer::MemoryStats Renderer::getMemoryStats() const {
+//     MemoryStats stats;
+//     stats.texture_memory_mb = 28.0f; // Approximate
+//     stats.buffer_memory_mb = 2.0f;
+//     stats.total_memory_mb = 30.0f;
+//     return stats;
+// }

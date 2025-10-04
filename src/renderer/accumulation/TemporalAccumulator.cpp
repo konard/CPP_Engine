@@ -126,19 +126,19 @@ void TemporalAccumulator::create_framebuffers() {
 }
 
 void TemporalAccumulator::load_shaders() {
-    m_accumulation_shader = ResourceManager::instance().loadShader(
+    m_accumulation_shader = Rendering::ResourceManager::instance().load_shader(
         "temporal_accumulation",
         "shaders/fullscreen.vert",
         "shaders/temporal_accumulation.frag"
     );
     
-    m_motion_vector_shader = ResourceManager::instance().loadShader(
+    m_motion_vector_shader = Rendering::ResourceManager::instance().load_shader(
         "motion_vectors",
         "shaders/fullscreen.vert",
         "shaders/motion_vectors.frag"
     );
     
-    m_variance_shader = ResourceManager::instance().loadShader(
+    m_variance_shader = Rendering::ResourceManager::instance().load_shader(
         "variance_estimation",
         "shaders/fullscreen.vert",
         "shaders/variance_estimation.frag"
@@ -201,10 +201,10 @@ void TemporalAccumulator::accumulate(unsigned int input_texture,
     float blend_factor = compute_blend_factor(m_sample_count);
     m_accumulation_shader->setFloat("u_blendFactor", blend_factor);
     m_accumulation_shader->setInt("u_frameCount", m_sample_count);
-    m_accumulation_shader->setVec2("u_texelSize", Vec2{
+    m_accumulation_shader->setVec2("u_texelSize", Vec2(
         1.0f / m_width, 
         1.0f / m_height
-    });
+    ));
     
     // Config
     m_accumulation_shader->setFloat("u_varianceClipGamma", m_config.variance_clip_gamma);

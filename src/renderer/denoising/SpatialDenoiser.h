@@ -18,6 +18,8 @@ public:
     
     void set_filter_radius(float radius) { m_filter_radius = radius; }
     float get_filter_radius() const { return m_filter_radius; }
+
+    DenoiserType get_type() const override { return DenoiserType::Spatial; }
     
 private:
     void load_shader();
