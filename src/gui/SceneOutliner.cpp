@@ -54,6 +54,7 @@ void SceneOutliner::showObjectHierarchy(Scene& scene) {
                 case ObjectType::Sphere: icon = "●"; break;
                 case ObjectType::Plane: icon = "▭"; break;
                 case ObjectType::Cube: icon = "■"; break;
+                case ObjectType::Mesh: icon = "▲"; break;
             }
             
             std::string label = std::string(icon) + " " + obj->getName() + "##" + std::to_string(i);

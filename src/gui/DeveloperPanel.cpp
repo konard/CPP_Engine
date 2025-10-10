@@ -905,7 +905,7 @@ void DeveloperPanel::show_memory_debugger() {
                     
                     if (entry.return_address) {
                         char addrbuf[32];
-                        snprintf(addrbuf, sizeof(addrbuf), "0x%012lx", 
+                        snprintf(addrbuf, sizeof(addrbuf), "0x%012llx",
                                 reinterpret_cast<uintptr_t>(entry.return_address));
                         log += indent + "  -> address: " + std::string(addrbuf) + "\n";
                     }
@@ -997,8 +997,8 @@ void DeveloperPanel::show_memory_debugger() {
                     // Show address if available
                     if (entry.return_address) {
                         ImGui::Indent(indent + 20.0f);
-                        ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.3f, 1.0f), 
-                                          "-> address: 0x%012lx", 
+                        ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.3f, 1.0f),
+                                          "-> address: 0x%012llx",
                                           reinterpret_cast<uintptr_t>(entry.return_address));
                         ImGui::Unindent(indent + 20.0f);
                     }
@@ -1045,11 +1045,11 @@ void DeveloperPanel::show_memory_debugger() {
                 std::string log;
                 for (const auto& alloc : debugger.get_allocations()) {
                     if (!alloc.active) continue;
-                    
+
                     char addrbuf[32];
-                    snprintf(addrbuf, sizeof(addrbuf), "0x%012lx", 
+                    snprintf(addrbuf, sizeof(addrbuf), "0x%012llx",
                             reinterpret_cast<uintptr_t>(alloc.address));
-                    
+
                     log += std::string(addrbuf) + " | ";
                     log += std::to_string(alloc.size) + " bytes | ";
                     log += alloc.get_type_string() + " | ";
@@ -1096,8 +1096,8 @@ void DeveloperPanel::show_memory_debugger() {
                         ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
                     
                     // Address
-                    ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.3f, 1.0f), 
-                                      "0x%012lx", reinterpret_cast<uintptr_t>(alloc.address));
+                    ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.3f, 1.0f),
+                                      "0x%012llx", reinterpret_cast<uintptr_t>(alloc.address));
                     if (ImGui::IsItemHovered()) {
                         ImGui::BeginTooltip();
                         ImGui::Text("Click to copy address");
@@ -1105,7 +1105,7 @@ void DeveloperPanel::show_memory_debugger() {
                     }
                     if (ImGui::IsItemClicked()) {
                         char addrbuf[32];
-                        snprintf(addrbuf, sizeof(addrbuf), "0x%012lx", 
+                        snprintf(addrbuf, sizeof(addrbuf), "0x%012llx",
                                 reinterpret_cast<uintptr_t>(alloc.address));
                         ImGui::SetClipboardText(addrbuf);
                     }

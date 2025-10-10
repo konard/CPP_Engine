@@ -112,8 +112,7 @@ void Application::main_loop() {
         
         if (renderer && scene && camera) {
             m_rendering->clear();
-        
-            Window* window = m_core->window();
+
             Renderer* renderer = m_rendering->renderer();
             if (renderer) {
                 Vec2 viewport_size = renderer->getViewportSize();

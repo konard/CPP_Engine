@@ -106,8 +106,7 @@ void Editor::processShortcuts() {
     }
     
     bool ctrlPressed = Input::isKeyHeld(GLFW_KEY_LEFT_CONTROL) || Input::isKeyHeld(GLFW_KEY_RIGHT_CONTROL);
-    bool shiftPressed = Input::isKeyHeld(GLFW_KEY_LEFT_SHIFT) || Input::isKeyHeld(GLFW_KEY_RIGHT_SHIFT);
-    
+
     // Transform tool shortcuts
     if (Input::isKeyPressed(GLFW_KEY_W)) {
         m_transformGizmo->setMode(GizmoMode::Translate);

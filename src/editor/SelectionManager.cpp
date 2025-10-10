@@ -120,6 +120,14 @@ Object* SelectionManager::pickObject(const Ray& ray) {
                 hit = rayIntersectAABB(ray, minBounds, maxBounds, distance);
                 break;
             }
+            case ObjectType::Mesh: {
+                // TODO: Implement mesh intersection
+                Vec3 halfExtents = scale * 0.5f;
+                Vec3 minBounds = position - halfExtents;
+                Vec3 maxBounds = position + halfExtents;
+                hit = rayIntersectAABB(ray, minBounds, maxBounds, distance);
+                break;
+            }
         }
         
         if (hit && distance < closestDistance && distance > 0.001f) {
